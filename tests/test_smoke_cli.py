@@ -56,6 +56,10 @@ if args == ["ls", "--json"]:
     else:
         occupied = scenario == "occupied" or state["exists"]
         print(json.dumps([{"name": name}] if occupied else []))
+elif args == ["daemon", "logs", "--tail", "200"]:
+    print("private diagnostics fixture")
+    if scenario == "check-fails-daemon-fails":
+        sys.exit(23)
 elif args[:2] == ["env", "run"]:
     if "--detach" not in args or "--force" not in args:
         sys.exit("smoke provisioning requires --detach --force")
@@ -100,7 +104,7 @@ elif args[:3] == ["exec", "-i", name]:
     if scenario == "exec-unavailable":
         print("sandbox not found", file=sys.stderr)
         sys.exit(125)
-    if scenario == "check-fails":
+    if scenario in ("check-fails", "check-fails-daemon-fails"):
         sys.exit(1)
 elif args[:3] == ["exec", name, "codex"]:
     if scenario == "model-unavailable":
@@ -112,7 +116,7 @@ path.write_text(json.dumps(state))
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS"):
+        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS", "SBX_SMOKE_DAEMON_LOGS"):
             self.environ.pop(key, None)
         self.environ.update(
             HOME=str(self.base / "home"),
@@ -136,6 +140,26 @@ path.write_text(json.dumps(state))
 
     def calls(self):
         return [call for call in self.raw_calls() if call != ["version", "--json"]]
+
+    def test_opt_in_daemon_logs_on_failure_are_private_and_best_effort(self):
+        for scenario in ("check-fails", "check-fails-daemon-fails"):
+            with self.subTest(scenario=scenario):
+                self.log.unlink(missing_ok=True)
+                self.state.write_text(json.dumps({"exists": False, "running": False, "generation": 0}))
+                result = self.run_smoke(SBX_TEST_SCENARIO=scenario, SBX_SMOKE_DAEMON_LOGS="1")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(["daemon", "logs", "--tail", "200"], self.calls())
+                log = Path(self.environ["SBX_SMOKE_LOG_DIR"])
+                for file in log.glob("daemon.*"):
+                    self.assertEqual(file.stat().st_mode & 0o777, 0o600)
+                    self.assertIn("private diagnostics fixture", file.read_text())
+                    file.unlink()
+                self.assertFalse(json.loads(self.state.read_text())["exists"])
+
+    def test_opt_in_daemon_logs_not_collected_on_success(self):
+        result = self.run_smoke(SBX_SMOKE_DAEMON_LOGS="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn(["daemon", "logs", "--tail", "200"], self.calls())
 
     def test_optional_auto_ports_survives_full_lifecycle_and_cleanup(self):
         result = self.run_smoke(SBX_AUTO_PORTS="1")
