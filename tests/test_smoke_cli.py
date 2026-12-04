@@ -150,7 +150,9 @@ path.write_text(json.dumps(state))
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(["daemon", "logs", "--tail", "200"], self.calls())
                 log = Path(self.environ["SBX_SMOKE_LOG_DIR"])
-                for file in log.glob("daemon.*"):
+                files = list(log.glob("daemon.*"))
+                self.assertEqual(len(files), 1)
+                for file in files:
                     self.assertEqual(file.stat().st_mode & 0o777, 0o600)
                     self.assertIn("private diagnostics fixture", file.read_text())
                     file.unlink()
