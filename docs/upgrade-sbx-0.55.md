@@ -36,9 +36,48 @@ Keep existing worktree architecture. Optional clone.originFromSource is a
 separate opt-in host setting, not a fix for external worktree metadata.
 Do not enable legacy TCP transport or broaden protected host mounts.
 
-Artifact pins: existing kit and package digests are retained until independently
-verified replacement manifests are available. Refresh and verify pins separately
-before claiming a complete dependency refresh.
+## Feature integration
+
+- Explicit local Authorization header bindings for Vertex and Junie; existing
+  secrets need manual migration by placeholder, preserving scope and approved
+  hosts. See [Vertex](client-vertex.md) and [README](../README.md).
+- `SBX_NO_PROGRESS=1` suppresses progress during native agent attachment
+  (`run` and `env exec`); provisioning and approval prompts remain visible.
+- `SBX_SMOKE_DAEMON_LOGS=1` collects up to 200 daemon log lines on smoke
+  failure in a private local file. Review/redact before sharing; output may
+  contain unrelated projects. No collection on success or by default.
+
+```bash
+sbx df --verbose
+sbx template prune --dry-run
+sbx daemon logs --tail 200
+SBX_NO_PROGRESS=1 codex-sbx
+SBX_SMOKE_DAEMON_LOGS=1 SBX_PROFILE=personal ./tests/smoke.sh codex
+```
+
+Pruning is manual only. Clone origin and guest page size remain opt-in native
+settings/flags, not defaults; existing worktrees and sandbox identities are unchanged.
+`sbx rm` and `sbx env rm` require a stopped sandbox or explicit force; the smoke
+already uses force only for its disposable, ownership-checked sandbox. Verify
+that a mismatched environment does not get silently adopted and that overlapping
+port bindings fail without affecting other sandboxes.
+
+## Blocked dependency and context migration
+
+Existing kit and package digests are retained: public OCI registry requests
+could not be resolved from the editing environment. No digest is guessed.
+The upstream agent-context@2 specification prohibits composing @1 and @2.
+Unlike @1, @2 also rejects contentFile. Do not migrate only the local mixins:
+first inspect every selected official workload/mixin and migrate the full
+compatible set, including the dev context body, together. Keep existing
+context delivery and hooks until that succeeds.
+
+On a trusted host with registry access, inspect pinned and candidate kits
+with `sbx kit inspect <reference> --json`, verify the manifest digest using
+the registry, review credential targets and capability versions, and then
+update matching pins consistently. Do not use mutable tags in committed
+environment files. Keep this PR draft pending the dependency audit and
+native composition/acceptance results.
 
 ## Manual macOS smoke — owner only
 
@@ -79,6 +118,8 @@ SBX_PROFILE=client SBX_SMOKE_MODEL=1 ./tests/smoke.sh claude
 | Worktrees: git status, git rev-parse --git-dir, git rev-parse --git-common-dir, git worktree list, disposable commit | PENDING | |
 | Workspace mounts, protected host paths, isolation | PENDING | |
 | Opt-in ports, lifecycle, adoption and cleanup | PENDING | |
+| Opt-in no-progress and private failure diagnostics | PENDING | |
+| Registry digests and context-version composition audit | BLOCKED | Registry access unavailable in editing environment |
 | Authenticated model probes | NOT RUN | |
 
 Record exact PR HEAD, client/daemon versions, redacted logs and PASS/FAIL/BLOCKED.
