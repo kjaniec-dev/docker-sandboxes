@@ -5,6 +5,12 @@ Development environments for Docker Sandboxes and Sandbox Kit **V3**.
 The required SBX CLI version is **0.55.0+**, enforced by [the version check](bin/check-sbx-version.py).
 This security floor includes workspace-copy symlink protection and the published Kits v3 agent transition.
 See the [SBX 0.55.0 upgrade and macOS smoke checklist](docs/upgrade-sbx-0.55.md) before using the updated configuration.
+The refreshed Claude, Codex, OpenCode and Antigravity kits request additional optional host access.
+The launcher and smoke refuse these kits unless `browser.enabled=false`, and additionally
+`ssh.agentForwardingEnabled=false` for Codex. These are host-wide settings; no launcher changes them.
+Antigravity also requires explicit `SBX_ACCEPT_ANTIGRAVITY_NETWORK=1` after reviewing its new egress/ACP.
+See the [host capability migration](docs/upgrade-sbx-0.55.md#host-capability-migration--owner-only)
+for OAuth, SSH, daemon restart and native runtime verification requirements.
 Installed CLI updates do not refresh existing sandbox trust stores or pinned kit images;
 follow the [CA maintenance guide](docs/ca-maintenance.md).
 
