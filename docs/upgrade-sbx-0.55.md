@@ -62,22 +62,48 @@ already uses force only for its disposable, ownership-checked sandbox. Verify
 that a mismatched environment does not get silently adopted and that overlapping
 port bindings fail without affecting other sandboxes.
 
-## Blocked dependency and context migration
+## Dependency and permission audit (2026-12-04)
 
-Existing kit and package digests are retained: public OCI registry requests
-could not be resolved from the editing environment. No digest is guessed.
-The upstream agent-context@2 specification prohibits composing @1 and @2.
-Unlike @1, @2 also rejects contentFile. Do not migrate only the local mixins:
-first inspect every selected official workload/mixin and migrate the full
-compatible set, including the dev context body, together. Keep existing
-context delivery and hooks until that succeeds.
+Registry manifests were retrieved on GitHub-hosted CI; each SHA-256 was
+computed from the exact returned manifest bytes and compared to the registry
+digest. [Manifest audit](https://github.com/kjaniec-dev/docker-sandboxes/actions/runs/47325681885)
+and [descriptor comparison](https://github.com/kjaniec-dev/docker-sandboxes/actions/runs/47326110431)
+are read-only evidence. They did not execute the kits or build images.
+The comparison covers advertised capabilities and selected security-related
+config fields, not every possible runtime behavior or transitive dependency.
 
-On a trusted host with registry access, inspect pinned and candidate kits
-with `sbx kit inspect <reference> --json`, verify the manifest digest using
-the registry, review credential targets and capability versions, and then
-update matching pins consistently. Do not use mutable tags in committed
-environment files. Keep this PR draft pending the dependency audit and
-native composition/acceptance results.
+| Dependency | Existing | Candidate / decision |
+| --- | --- | --- |
+| Claude (both profiles) | 2.1.329 | HOLD 2.1.333–2.1.335: new optional open-url host grant |
+| Codex | 0.171.0 | HOLD 0.172.0–0.174.0: new optional unrestricted runtime SSH agent and open-url |
+| OpenCode | 2.3.2 | HOLD 2.4.2–2.4.4: new optional open-url |
+| Antigravity | 1.0.0 | HOLD 1.5.21–1.5.23: new HTTP egress, ACP, open-url, changed context profile; previous native context failure |
+| Junie | 26.9.21 | HOLD: same tag resolves to another digest; provenance of rebuild unverified |
+| Copilot | 1.0.114 | PIN 1.0.120: no differences in audited capability summary |
+| Node 24, Go 1.27, Debian trixie-slim | prior digests | PIN updated registry digests; same major/base tags |
+| shell-docker template | existing digest | unchanged; confirmed current tag digest |
+| uv | 0.13.9 | PIN 0.13.12; per-architecture release asset SHA-256 |
+| yq | 4.54.3 | same version; add per-architecture release asset SHA-256 |
+| gopls | 0.23.0 | PIN 0.24.0; Go module integrity |
+| pnpm/corepack/dlv/golangci-lint and other tools | existing | no blanket major-version or unaudited dependency upgrade |
+
+Yq and uv release asset hashes come from the GitHub release API for
+[v4.54.3](https://github.com/mikefarah/yq/releases/tag/v4.54.3) and
+[0.13.12](https://github.com/astral-sh/uv/releases/tag/0.13.12). Both downloads
+now fail the image build on a SHA-256 mismatch before execution/extraction.
+Other downloads (JDK, Maven, Gradle) are unchanged; their checksums have not
+been independently refreshed. Offline CI does not build the shared dev kit.
+
+The latest kit candidates that introduce new host grants are deliberately
+not pinned: optional does not imply disabled. Do not approve broader grants
+merely to obtain newer versions. The official manifest audit also found
+Junie still declares context @1 only; several other kits advertise both
+versions as optional. The
+[agent-context@2 specification](https://github.com/docker/sandbox-kit-spec/blob/main/docs/spec/capabilities/com.docker.sandbox/agent-context%402.md)
+forbids selecting @1 and @2 together and disallows contentFile for @2.
+Do not migrate the shared dev or Vertex mixin to @2 in isolation.
+Preserve existing context delivery and hooks until a compatible complete
+set and runtime selection are confirmed.
 
 ## Manual macOS smoke — owner only
 
@@ -119,7 +145,7 @@ SBX_PROFILE=client SBX_SMOKE_MODEL=1 ./tests/smoke.sh claude
 | Workspace mounts, protected host paths, isolation | PENDING | |
 | Opt-in ports, lifecycle, adoption and cleanup | PENDING | |
 | Opt-in no-progress and private failure diagnostics | PENDING | |
-| Registry digests and context-version composition audit | BLOCKED | Registry access unavailable in editing environment |
+| Registry digest and descriptor audit | PASS (static) | Copilot/base images refreshed; widened grants and Junie retag held |\n| Context @2 migration | BLOCKED | Junie @1; selection compatibility not established |
 | Authenticated model probes | NOT RUN | |
 
 Record exact PR HEAD, client/daemon versions, redacted logs and PASS/FAIL/BLOCKED.
