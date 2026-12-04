@@ -47,8 +47,8 @@ cleanup() {
   trap - EXIT
   # Host daemon logs may contain other projects or sensitive data. Opt in only.
   if [[ "$status" != 0 && "${SBX_SMOKE_DAEMON_LOGS-0}" == 1 ]]; then
-    (umask 077; log_file="$(mktemp "$logs/daemon.XXXXXXXX")";
-      sbx daemon logs --tail 200 >"$log_file" 2>&1 || true;
+    (umask 077; log_file="$(mktemp "$logs/daemon.XXXXXXXX")" || exit 1
+      sbx daemon logs --tail 200 >"$log_file" 2>&1 || true
       echo "smoke: private daemon diagnostics: $log_file (review before sharing)" >&2) || true
   fi
   if [[ "$owned" == unconfirmed ]]; then
