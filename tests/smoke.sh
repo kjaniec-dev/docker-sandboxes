@@ -14,6 +14,7 @@ case "$profile:$agent" in
 esac
 command -v sbx >/dev/null || { echo "smoke: SBX 0.55.0+ is required" >&2; exit 1; }
 sbx version --json | python3 "$ROOT/bin/check-sbx-version.py"
+python3 "$ROOT/bin/check-kit-host-policy.py" "$agent"
 export SBX_KIT_BUILDER="${SBX_KIT_BUILDER-sandbox}"
 if [[ "$profile:$agent" == client:claude ]]; then
   : "${ANTHROPIC_VERTEX_PROJECT_ID:?Set ANTHROPIC_VERTEX_PROJECT_ID}"
