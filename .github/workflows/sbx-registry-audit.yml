@@ -86,7 +86,7 @@ jobs:
                       tags = json.loads(raw).get("tags") or []
                       versions = [(tuple(map(int, t.lstrip("v").split("."))), t)
                                   for t in tags if re.fullmatch(r"v?\d+\.\d+\.\d+", t)]
-                      for _, tag in sorted(versions, reverse=True)[:1]:
+                      for _, tag in sorted(versions, reverse=True)[:3]:
                           inspect(tag)
                       if not versions:
                           raise ValueError("no stable semver tags returned")
