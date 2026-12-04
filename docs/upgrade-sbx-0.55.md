@@ -74,11 +74,11 @@ config fields, not every possible runtime behavior or transitive dependency.
 
 | Dependency | Existing | Candidate / decision |
 | --- | --- | --- |
-| Claude (both profiles) | 2.1.329 | HOLD 2.1.333–2.1.335: new optional open-url host grant |
-| Codex | 0.171.0 | HOLD 0.172.0–0.174.0: new optional unrestricted runtime SSH agent and open-url |
-| OpenCode | 2.3.2 | HOLD 2.4.2–2.4.4: new optional open-url |
-| Antigravity | 1.0.0 | HOLD 1.5.21–1.5.23: new HTTP egress, ACP, open-url, changed context profile; previous native context failure |
-| Junie | 26.9.21 | HOLD: same tag resolves to another digest; provenance of rebuild unverified |
+| Claude (both profiles) | 2.1.329 | PIN 2.1.335: requires browser.enabled=false |
+| Codex | 0.171.0 | PIN 0.174.0: requires browser.enabled=false and ssh.agentForwardingEnabled=false |
+| OpenCode | 2.3.2 | PIN 2.4.4: requires browser.enabled=false |
+| Antigravity | 1.0.0 | PIN 1.5.23: explicit approval of changed HTTP egress and ACP required; context smoke pending |
+| Junie | 26.9.21 | PIN current verified 26.9.21 digest; provenance of same-tag rebuild still unverified |
 | Copilot | 1.0.114 | PIN 1.0.120: no differences in audited capability summary |
 | Node 24, Go 1.27, Debian trixie-slim | prior digests | PIN updated registry digests; same major/base tags |
 | shell-docker template | existing digest | unchanged; confirmed current tag digest |
@@ -94,9 +94,10 @@ now fail the image build on a SHA-256 mismatch before execution/extraction.
 Other downloads (JDK, Maven, Gradle) are unchanged; their checksums have not
 been independently refreshed. Offline CI does not build the shared dev kit.
 
-The latest kit candidates that introduce new host grants are deliberately
-not pinned: optional does not imply disabled. Do not approve broader grants
-merely to obtain newer versions. The official manifest audit also found
+All six latest audited agent kit digests are now pinned. Optional does not
+imply disabled. The launcher and smoke preflight reject enabled or unreadable
+host access settings for the affected kits; they never change global settings.
+The official manifest audit also found
 Junie still declares context @1 only; several other kits advertise both
 versions as optional. The
 [agent-context@2 specification](https://github.com/docker/sandbox-kit-spec/blob/main/docs/spec/capabilities/com.docker.sandbox/agent-context%402.md)
@@ -104,6 +105,36 @@ forbids selecting @1 and @2 together and disallows contentFile for @2.
 Do not migrate the shared dev or Vertex mixin to @2 in isolation.
 Preserve existing context delivery and hooks until a compatible complete
 set and runtime selection are confirmed.
+
+## Host capability migration — owner only
+
+The new Claude, Codex, OpenCode and Antigravity kits declare optional host URL opening.
+Codex also declares unrestricted runtime SSH agent forwarding. Both host switches
+are enabled by default in SBX. Before testing, review their host-wide impact and
+explicitly disable them if acceptable:
+
+```bash
+sbx settings get browser.enabled
+sbx settings get ssh.agentForwardingEnabled
+sbx settings set browser.enabled false
+sbx settings set ssh.agentForwardingEnabled false
+sbx daemon restart
+```
+
+This can affect browser-based OAuth, Git-over-SSH and SSH commit signing in other
+sandboxes. Use approved alternative authentication; do not silently re-enable
+these switches. The preflight checks CLI setting values, not the live daemon or
+effective capability grants: verify after restart and keep settings disabled while
+these kits run. Direct native SBX commands bypass the repository preflight.
+Do not treat the check as a replacement for SBX enforcement.
+
+Antigravity 1.5.23 adds HTTP destinations `deb.debian.org:80` and `dhi.io:80`,
+optional ACP and a changed context profile. Review the native plan and explicitly
+accept the additional network/ACP declaration before running:
+`SBX_ACCEPT_ANTIGRAVITY_NETWORK=1 agy-sbx`. The flag acknowledges the audited
+delta; it does not change policy or override organization restrictions. If this
+is not acceptable, do not launch the updated Antigravity kit or merge this PR.
+Inspect and verify the exact Junie digest and same-tag rebuild provenance.
 
 ## Manual macOS smoke — owner only
 
@@ -118,7 +149,7 @@ sbx mcp ls
 SBX_PROFILE=personal ./tests/smoke.sh claude
 SBX_PROFILE=personal ./tests/smoke.sh codex
 SBX_PROFILE=personal ./tests/smoke.sh opencode
-SBX_PROFILE=personal ./tests/smoke.sh antigravity
+SBX_ACCEPT_ANTIGRAVITY_NETWORK=1 SBX_PROFILE=personal ./tests/smoke.sh antigravity
 SBX_PROFILE=personal ./tests/smoke.sh junie
 SBX_PROFILE=client ./tests/smoke.sh copilot
 SBX_PROFILE=client ./tests/smoke.sh claude
@@ -145,7 +176,11 @@ SBX_PROFILE=client SBX_SMOKE_MODEL=1 ./tests/smoke.sh claude
 | Workspace mounts, protected host paths, isolation | PENDING | |
 | Opt-in ports, lifecycle, adoption and cleanup | PENDING | |
 | Opt-in no-progress and private failure diagnostics | PENDING | |
-| Registry digest and descriptor audit | PASS (static) | Copilot/base images refreshed; widened grants and Junie retag held |\n| Context @2 migration | BLOCKED | Junie @1; selection compatibility not established |
+| Registry digest and descriptor audit | PASS (static) | Six agent kit and base image pins refreshed |
+| Effective host browser/SSH isolation after daemon restart | PENDING | Verify actual grants, not only settings |
+| Antigravity network/ACP review and context | PENDING | Explicit owner acknowledgement required |
+| Junie same-tag rebuild provenance and native model auth | PENDING | |
+| Context @2 migration | BLOCKED | Junie @1; selection compatibility not established |
 | Authenticated model probes | NOT RUN | |
 
 Record exact PR HEAD, client/daemon versions, redacted logs and PASS/FAIL/BLOCKED.
