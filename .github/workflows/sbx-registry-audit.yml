@@ -51,6 +51,32 @@ jobs:
                       manifest = json.loads(raw)
                       descriptor = manifest.get("annotations", {}).get("vnd.docker.sandbox.kit.descriptor", "")
                       context = sorted(set(re.findall(r"agent-context@[12]", descriptor)))
+                      if descriptor and repo.startswith("sbx/"):
+                          def summary(obj):
+                              rows = []
+                              if isinstance(obj, dict):
+                                  kind = obj.get("type", "")
+                                  if isinstance(kind, str) and kind.startswith("com.docker.sandbox/"):
+                                      cfg = obj.get("config", {})
+                                      if "agent-context@" in kind:
+                                          cfg = {k: v for k, v in cfg.items() if k in ("directory", "filename", "delivery")} | {
+                                              "has_content": any(k in cfg for k in ("content", "contentFile", "contentPath"))}
+                                      elif not any(x in kind for x in ("credential@", "network-policy@", "host-mount@", "port@", "privileged@", "ssh-agent@", "kit-registry@", "usb-device@", "resources@", "sbx@")):
+                                          cfg = {}
+                                      rows.append({"type": kind, "optional": obj.get("optional"), "config": cfg})
+                                  for val in obj.values():
+                                      rows.extend(summary(val))
+                              elif isinstance(obj, list):
+                                  for val in obj:
+                                      rows.extend(summary(val))
+                              return rows
+                          try:
+                              desc = json.loads(descriptor)
+                          except ValueError:
+                              print("descriptor not JSON: " + repo + " " + ref)
+                          else:
+                              print("DESCRIPTOR " + json.dumps({"repo": repo, "ref": ref, "kind": desc.get("kind"),
+                                  "version": desc.get("version"), "capabilities": summary(desc)}, sort_keys=True))
                       print(json.dumps({"repo": repo, "ref": ref, "digest": digest,
                                         "context": context, "kit_descriptor": bool(descriptor),
                                         "index": "manifests" in manifest}))
@@ -60,7 +86,7 @@ jobs:
                       tags = json.loads(raw).get("tags") or []
                       versions = [(tuple(map(int, t.lstrip("v").split("."))), t)
                                   for t in tags if re.fullmatch(r"v?\d+\.\d+\.\d+", t)]
-                      for _, tag in sorted(versions, reverse=True)[:3]:
+                      for _, tag in sorted(versions, reverse=True)[:1]:
                           inspect(tag)
                       if not versions:
                           raise ValueError("no stable semver tags returned")
