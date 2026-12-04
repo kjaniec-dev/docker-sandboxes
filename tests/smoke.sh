@@ -23,6 +23,10 @@ case "${SBX_AUTO_PORTS-0}" in
   0|1) ;;
   *) echo "smoke: SBX_AUTO_PORTS must be 0 or 1" >&2; exit 2 ;;
 esac
+case "${SBX_SMOKE_DAEMON_LOGS-0}" in
+  0|1) ;;
+  *) echo "smoke: SBX_SMOKE_DAEMON_LOGS must be 0 or 1" >&2; exit 2 ;;
+esac
 repo="$(mktemp -d)"
 repo="$(cd "$repo" && pwd -P)"
 name="smoke-$profile-$agent-$(python3 -c 'import uuid; print(uuid.uuid4().hex[:10])')"
@@ -41,6 +45,12 @@ owned=false
 cleanup() {
   local status=$? inventory
   trap - EXIT
+  # Host daemon logs may contain other projects or sensitive data. Opt in only.
+  if [[ "$status" != 0 && "${SBX_SMOKE_DAEMON_LOGS-0}" == 1 ]]; then
+    (umask 077; log_file="$(mktemp "$logs/daemon.XXXXXXXX")";
+      sbx daemon logs --tail 200 >"$log_file" 2>&1 || true;
+      echo "smoke: private daemon diagnostics: $log_file (review before sharing)" >&2) || true
+  fi
   if [[ "$owned" == unconfirmed ]]; then
     echo "smoke: sandbox removal not confirmed; retain $name and workspace $repo (logs: $logs)" >&2
     exit 1
