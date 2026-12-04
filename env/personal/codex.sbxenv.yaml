@@ -5,8 +5,8 @@ args:
     default: /home/agent/.agents/skills
 
 kits:
-  # Official 0.171.0 resolved 2026-11-20.
-  - docker.io/sbx/codex@sha256:dacccb02ee6974591e52b6440064713a47e160516074bc00db5537547cb77212
+  # Official 0.174.0, manifest verified 2026-12-04.
+  - docker.io/sbx/codex@sha256:169817367cfb99488863bc30f2b1de85278c8f95f99b72fec92cef10cb94eb1f
 
 env:
   SBX_AGENT_KIND: codex

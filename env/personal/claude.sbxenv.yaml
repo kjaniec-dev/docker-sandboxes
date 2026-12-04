@@ -6,8 +6,8 @@ args:
 
 kits:
   - ../../workloads/claude-dev
-  # Official 2.1.329 resolved 2026-11-20.
-  - sbx/claude-mixin@sha256:d5415c98ea09007e5a38a4381b2c8081e6fa75d81468c920efcaa81599ee87a6
+  # Official 2.1.335, manifest verified 2026-12-04.
+  - sbx/claude-mixin@sha256:5e023267dabf5ccd578392630433e4894add9302cad1a7d91f71ef0fb9720b8a
 
 env:
   SBX_AGENT_KIND: claude

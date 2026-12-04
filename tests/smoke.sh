@@ -12,8 +12,9 @@ case "$profile:$agent" in
   personal:claude|personal:codex|personal:opencode|personal:antigravity|personal:junie|client:claude|client:copilot) ;;
   *) echo "usage: SBX_PROFILE=<personal|client> $0 <agent>" >&2; exit 2 ;;
 esac
-command -v sbx >/dev/null || { echo "smoke: SBX 0.54.0+ is required" >&2; exit 1; }
+command -v sbx >/dev/null || { echo "smoke: SBX 0.55.0+ is required" >&2; exit 1; }
 sbx version --json | python3 "$ROOT/bin/check-sbx-version.py"
+python3 "$ROOT/bin/check-kit-host-policy.py" "$agent"
 export SBX_KIT_BUILDER="${SBX_KIT_BUILDER-sandbox}"
 if [[ "$profile:$agent" == client:claude ]]; then
   : "${ANTHROPIC_VERTEX_PROJECT_ID:?Set ANTHROPIC_VERTEX_PROJECT_ID}"
@@ -22,6 +23,10 @@ fi
 case "${SBX_AUTO_PORTS-0}" in
   0|1) ;;
   *) echo "smoke: SBX_AUTO_PORTS must be 0 or 1" >&2; exit 2 ;;
+esac
+case "${SBX_SMOKE_DAEMON_LOGS-0}" in
+  0|1) ;;
+  *) echo "smoke: SBX_SMOKE_DAEMON_LOGS must be 0 or 1" >&2; exit 2 ;;
 esac
 repo="$(mktemp -d)"
 repo="$(cd "$repo" && pwd -P)"
@@ -41,6 +46,12 @@ owned=false
 cleanup() {
   local status=$? inventory
   trap - EXIT
+  # Host daemon logs may contain other projects or sensitive data. Opt in only.
+  if [[ "$status" != 0 && "${SBX_SMOKE_DAEMON_LOGS-0}" == 1 ]]; then
+    (umask 077; log_file="$(mktemp "$logs/daemon.XXXXXXXX")" || exit 1
+      sbx daemon logs --tail 200 >"$log_file" 2>&1 || true
+      echo "smoke: private daemon diagnostics: $log_file (review before sharing)" >&2) || true
+  fi
   if [[ "$owned" == unconfirmed ]]; then
     echo "smoke: sandbox removal not confirmed; retain $name and workspace $repo (logs: $logs)" >&2
     exit 1
