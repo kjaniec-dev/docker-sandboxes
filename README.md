@@ -147,6 +147,17 @@ publication request, safety constraints, Claude in Chrome setup and verification
 The browser setting is host-global; use it only with an approved personal Claude
 subscription, not as a Vertex authentication path.
 
+SBX 0.55 also provides native image-prune previews and daemon diagnostics:
+
+```bash
+sbx template prune --dry-run   # preview only; inspect before running without --dry-run
+sbx daemon logs --tail 200     # local, review before sharing
+SBX_NO_PROGRESS=1 codex-sbx    # suppress attachment startup progress; keep errors
+```
+
+See the [0.55 upgrade guide](docs/upgrade-sbx-0.55.md) for credential migration, optional
+failure diagnostics and clone-mode behavior. Do not automatically prune images.
+
 ## Native lifecycle and authentication
 
 SBX owns credentials, sandbox creation, stop/start, removal and kit composition. Configure
@@ -160,12 +171,17 @@ sbx secret set-custom \
   --host junie.jetbrains.com \
   --host ingrazzio-cloud-prod.labs.jb.gg \
   --env JUNIE_API_KEY \
-  --value "$JUNIE_API_KEY"
+  --header Authorization \
+  --value-stdin <<<"$JUNIE_API_KEY"
 unset JUNIE_API_KEY
 junie-sbx
 ```
 
 The custom secret is global and survives sandbox removal; the real token stays on the host.
+Junie documents Authorization for its Ingrazzio token. For existing mappings, inspect the
+placeholder and use `sbx secret set-custom --placeholder <placeholder> --header Authorization`
+(with `--sandbox <name>` for scoped secrets) only after confirming the mapping. Native model
+smoke must verify the header against both approved provider hosts.
 The official workload masks the generated custom placeholder with `proxy-managed`. A small
 Junie-only adapter selects the public placeholder from native secret metadata, preferring sandbox
 scope over global scope, and passes it with native `sbx env exec --env`. It never retrieves the
