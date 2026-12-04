@@ -40,6 +40,13 @@ scenario = os.environ.get("SBX_TEST_SCENARIO", "normal")
 if args == ["version", "--json"]:
     print(os.environ.get("SBX_TEST_VERSION") or json.dumps({"client": {"version": "v0.55.0"}}))
     sys.exit(0)
+if args[:2] == ["settings", "get"]:
+    setting = {"browser.enabled": "SBX_TEST_BROWSER", "ssh.agentForwardingEnabled": "SBX_TEST_SSH"}[args[2]]
+    value = os.environ.get(setting, "false")
+    if value == "error":
+        sys.exit(23)
+    print(value)
+    sys.exit(0)
 if args == ["ls", "--json"]:
     if state.get("removal_succeeded") and scenario == "post-remove-inventory-error":
         print("[]")
@@ -116,7 +123,7 @@ path.write_text(json.dumps(state))
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS", "SBX_SMOKE_DAEMON_LOGS"):
+        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS", "SBX_SMOKE_DAEMON_LOGS", "SBX_TEST_BROWSER", "SBX_TEST_SSH"):
             self.environ.pop(key, None)
         self.environ.update(
             HOME=str(self.base / "home"),
@@ -139,7 +146,17 @@ path.write_text(json.dumps(state))
         return [json.loads(line) for line in self.log.read_text().splitlines()]
 
     def calls(self):
-        return [call for call in self.raw_calls() if call != ["version", "--json"]]
+        return [call for call in self.raw_calls()
+                if call != ["version", "--json"] and call[:2] != ["settings", "get"]]
+
+    def test_updated_codex_smoke_refuses_unverified_host_permissions(self):
+        for extra in ({"SBX_TEST_BROWSER": "true"}, {"SBX_TEST_SSH": "true"}, {"SBX_TEST_SSH": "error"}):
+            with self.subTest(extra=extra):
+                self.log.unlink(missing_ok=True)
+                result = self.run_smoke(**extra)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(self.calls(), [])
+                self.assertTrue(any(call[:2] == ["settings", "get"] for call in self.raw_calls()))
 
     def test_opt_in_daemon_logs_on_failure_are_private_and_best_effort(self):
         for scenario in ("check-fails", "check-fails-daemon-fails"):
