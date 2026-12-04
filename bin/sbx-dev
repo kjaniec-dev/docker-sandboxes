@@ -80,6 +80,7 @@ command -v sbx >/dev/null 2>&1 || {
 }
 
 sbx version --json | python3 "$ROOT/bin/check-sbx-version.py"
+python3 "$ROOT/bin/check-kit-host-policy.py" "$agent"
 export SBX_KIT_BUILDER="${SBX_KIT_BUILDER-sandbox}"
 
 echo "sbx-dev: checking Git metadata before launch…" >&2
