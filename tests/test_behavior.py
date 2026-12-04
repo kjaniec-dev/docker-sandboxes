@@ -100,7 +100,7 @@ elif args[:1] != ["run"]:
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
+        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_NO_PROGRESS", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
             self.environ.pop(key, None)
         self.environ.update(HOME=str(self.home), PATH=str(self.tools) + os.pathsep + os.environ["PATH"],
                             SBX_TEST_LOG=str(self.log), SBX_GIT_AUDIT="strict")
@@ -202,6 +202,28 @@ elif args[:1] != ["run"]:
                         self.assertEqual(self.operation(["env", "run"])["argv"][2], str(ROOT / f"env/{profile}/{agent}.sbxenv.yaml"))
                     else:
                         self.assert_no_launch(result)
+
+    def test_optional_no_progress_is_forwarded_to_agent_attachment_only(self):
+        for agent, extra in (("codex", {}), ("junie", {}), ("claude", {
+            "SBX_PROFILE": "client", "ANTHROPIC_VERTEX_PROJECT_ID": "project",
+            "CLOUD_ML_REGION": "eu",
+        })):
+            with self.subTest(agent=agent):
+                self.reset_log()
+                result = self.launch(agent, args=["--", "--no-progress"], env={"SBX_NO_PROGRESS": "1", **extra})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                provision = self.operation(["env", "run"])["argv"]
+                self.assertNotIn("--no-progress", provision)
+                command = ["run"] if agent == "codex" else ["env", "exec"]
+                argv = self.operation(command)["argv"]
+                self.assertIn("--no-progress", argv[:argv.index("--")])
+                self.assertEqual(argv[-2:], ["--", "--no-progress"])
+
+    def test_invalid_no_progress_never_provisions(self):
+        result = self.launch(env={"SBX_NO_PROGRESS": "yes"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SBX_NO_PROGRESS must be 0 or 1", result.stderr)
+        self.assertFalse(any(call["argv"][:2] == ["env", "run"] for call in self.calls()))
 
     def test_optional_auto_ports_is_isolated_and_forwarded_to_native_env(self):
         feature = str(ROOT / "env/features/auto-ports.sbxenv.yaml")
