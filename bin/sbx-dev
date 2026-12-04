@@ -28,6 +28,7 @@ usage:
 profile:
   SBX_PROFILE=personal   # default
   SBX_PROFILE=client
+  SBX_NO_PROGRESS=1      # suppress startup progress on agent attachment
 EOF
 }
 
@@ -187,6 +188,11 @@ if [[ "$profile:$agent" == client:claude ]]; then
   )
 fi
 
+case "${SBX_NO_PROGRESS-0}" in
+  0|1) ;;
+  *) echo "sbx-dev: SBX_NO_PROGRESS must be 0 or 1" >&2; exit 2 ;;
+esac
+
 session_started=true
 # Apply/reconcile the declarative environment without opening an agent session.
 run_sbx env run "${files[@]}" --name "$name" --detach "${args[@]}"
@@ -209,17 +215,20 @@ if [[ "$agent" == junie ]]; then
   # its public placeholder; native env exec also applies updated JVM settings.
   placeholder="$(python3 "$ROOT/workloads/junie-dev/token-placeholder.py" "$name")"
   exec_args=(env exec --name "$name" "${args[@]}" --env "JUNIE_API_KEY=$placeholder")
+  [[ "${SBX_NO_PROGRESS-0}" != 1 ]] || exec_args+=(--no-progress)
   [[ "$agent_workdir" == "$repo_root" ]] || exec_args+=(--workdir "$agent_workdir")
   [[ ! -t 0 || ! -t 1 ]] || exec_args+=(-it)
   run_sbx "${exec_args[@]}" "${files[@]}" -- junie "$@"
 elif [[ "$profile:$agent" == client:claude ]]; then
   placeholder="$(python3 "$ROOT/workloads/claude-dev/token-placeholder.py" "$name" "$CLOUD_ML_REGION")"
   exec_args=(env exec --name "$name" "${args[@]}" --env "ANTHROPIC_AUTH_TOKEN=$placeholder")
+  [[ "${SBX_NO_PROGRESS-0}" != 1 ]] || exec_args+=(--no-progress)
   [[ "$agent_workdir" == "$repo_root" ]] || exec_args+=(--workdir "$agent_workdir")
   [[ ! -t 0 || ! -t 1 ]] || exec_args+=(-it)
   run_sbx "${exec_args[@]}" "${files[@]}" -- claude --dangerously-skip-permissions "$@"
 else
   run_args=(run --name "$name")
+  [[ "${SBX_NO_PROGRESS-0}" != 1 ]] || run_args+=(--no-progress)
   [[ "$agent_workdir" == "$repo_root" ]] || run_args+=(--workdir "$agent_workdir")
   if (($# > 0)); then
     run_sbx "${run_args[@]}" -- "$@"
