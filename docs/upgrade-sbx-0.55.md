@@ -1,8 +1,15 @@
-# Upgrade gate: Docker Sandboxes 0.55.0
+# Upgrade gate: Docker Sandboxes 0.55.2
 
 Baseline main: `9c414f1fdaa28387c3ab8cef004f073528a6c153`.
 Stable release: [v0.55.0](https://github.com/docker/sbx-releases/releases/tag/v0.55.0), 2026-11-30.
-Minimum CLI: 0.55.0 (CVE-2026-136998). Upgrade the daemon as well.
+Minimum CLI: 0.55.2. The 0.55.0 security fixes (CVE-2026-136998) remain required.
+[Stable 0.55.2](https://github.com/docker/sbx-releases/releases/tag/v0.55.2), 2026-12-08,
+fixes sandbox removal on daemon restart when legacy network allocations collide with saved subnets.
+It also allows cdn.alpinelinux.org under the default Balanced policy for Alpine 3.25.
+No repository network policy expansion is necessary. Back up sandbox-local state before upgrade;
+verify the installed CLI and daemon are both at least 0.55.2 before a deliberate restart.
+Record sandbox inventory (`sbx ls --json`) before and after restart and verify existing
+sandbox identities and data survive. Do not reproduce the collision on valuable sandboxes.
 See [upstream release notes](https://docs.docker.com/ai/sandboxes/release-notes/).
 
 ## Migration
@@ -143,7 +150,10 @@ Back up sandbox-local state and unpushed commits first. From this PR checkout:
 ```bash
 brew upgrade docker/tap/sbx
 sbx version --json
+sbx ls --json  # save inventory before restart
 sbx daemon restart
+sbx version --json
+sbx ls --json  # compare identities and verify existing data
 sbx mcp ls
 ./tests/validate.sh
 SBX_PROFILE=personal ./tests/smoke.sh claude
@@ -167,7 +177,8 @@ SBX_PROFILE=client SBX_SMOKE_MODEL=1 ./tests/smoke.sh claude
 
 | Gate | Result | Evidence |
 | --- | --- | --- |
-| CLI and daemon >= 0.55.0, saved settings | PENDING | |
+| CLI and daemon >= 0.55.2, saved settings | PENDING | |
+| Existing sandbox inventory and data survive daemon restart | PENDING | |
 | Native kit inspect and environment plans | PENDING | |
 | Five personal and two client smoke runs | PENDING | |
 | Vertex and Junie approved destinations, no raw credentials | PENDING | |
