@@ -107,7 +107,7 @@ elif args[:1] != ["run"]:
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
+        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
             self.environ.pop(key, None)
         self.environ.update(HOME=str(self.home), PATH=str(self.tools) + os.pathsep + os.environ["PATH"],
                             SBX_TEST_LOG=str(self.log), SBX_GIT_AUDIT="strict",
@@ -285,6 +285,22 @@ elif args[:1] != ["run"]:
                 self.assert_no_launch(result)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("SBX_AUTO_PORTS must be 0 or 1", result.stderr)
+
+    def test_persistent_cache_opt_in_isolates_name_and_composition(self):
+        feature = str(ROOT / "env/features/persistent-cache.sbxenv.yaml")
+        self.assertEqual(self.launch().returncode, 0)
+        standard = self.operation(["env", "run"])["argv"]
+        name = standard[standard.index("--name") + 1]
+        self.assertNotIn(feature, standard)
+        self.reset_log()
+        result = self.launch(env={"SBX_PERSISTENT_CACHE": "1", "SBX_AUTO_PORTS": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        provision = self.operation(["env", "run"])["argv"]
+        self.assertEqual(provision[provision.index("--name") + 1], name + "-ports-cache")
+        self.assertEqual(provision.count(feature), 1)
+        self.assertEqual(self.operation(["run"])["argv"], ["run", "--name", name + "-ports-cache"])
+        self.reset_log()
+        self.assert_no_launch(self.launch(env={"SBX_PERSISTENT_CACHE": "yes"}))
 
     def test_name_is_valid_deterministic_and_same_on_attach(self):
         self.assertEqual(self.launch().returncode, 0)
