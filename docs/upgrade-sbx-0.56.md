@@ -116,13 +116,33 @@ header binding. Client-profile use requires separate authorization.
 
 ## Pin audit and remaining gates
 
-Existing pins are the 2026-12-04 audited baseline from the 0.55 PR, not a claim
-of the newest upstream harness or package. A read-only GitHub-hosted audit must
-resolve stable tags, verify exact OCI digests, compare declarations and check
-published package SHA-256 values before updating any reference. Changes in
-capabilities, credentials, base images, context delivery or network permissions
-require explicit review; do not switch to mutable latest tags. No runtime test
-or new provenance claim is made by offline CI.
+Read-only [registry and release asset audit](https://github.com/kjaniec-dev/docker-sandboxes/actions/runs/48889527837)
+on candidate f891781 confirmed all six existing kit manifests, current candidate
+digests, full V3 declaration differences and both architectures of yq/uv downloads.
+Updated pins: Claude 2.1.341 (both profiles; API key helper now only in apikey mode,
+not OAuth), Antigravity 1.5.29, OpenCode 2.5.0 and Copilot 1.0.124 (only provides
+metadata changes, no capability declaration changes). Existing host-access and
+Antigravity preflights remain mandatory. Node 24 and Go 1.27 stable-tag digests
+refreshed; Debian and shell-docker unchanged. uv 0.13.14 uses downloaded and
+publisher-matching SHA256 for arm64 and amd64; yq 4.54.3 remains current and both
+hashes match. Registry digests establish byte identity, not independent signatures
+or runtime compatibility.
+
+Two harness candidates are deliberately **not pinned**:
+
+- Codex 0.175.0, sha256:34dfbc5aa0cfec546da611f58b539fcae47ec6ce943a1c1f6cfab4b2783b4e67:
+  credential declaration adds API-key Authorization injection to chatgpt.com.
+  This changes the secret destination contract even though HTTPS egress was already
+  allowed. Keep 0.174.0 until explicit approval of the destination and native
+  authenticated smoke.
+- Junie 26.9.21, sha256:84805b2da51aa354cdf25ad8226af3bf177b77408389356096e9c7116c46365d:
+  same tag, identical declaration, different manifest. Upstream rebuild provenance
+  is not established; keep the prior digest until verified.
+
+Other package versions and hashes (including JDK, Maven and Gradle distributions)
+are unchanged and not covered by this audit. No mutable latest tags, new host
+access, or new repository egress grants. Do not equate metadata comparison or
+offline CI with effective native isolation.
 
 ## Manual macOS smoke: PENDING / NOT RUN
 
