@@ -5,7 +5,7 @@ import re
 import sys
 
 
-FLOOR = (0, 55, 2)
+FLOOR = (0, 56, 0)
 REQUIRED = "sbx-dev: Docker Sandboxes {}.{}.{}+ is required".format(*FLOOR)
 
 try:
