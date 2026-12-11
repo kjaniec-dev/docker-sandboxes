@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build dependencies only; each workload retains its own Node and Go runtimes.
-FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS node
-FROM golang:1.27-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS go
+FROM node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS node
+FROM golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS go
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS tools
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -25,10 +25,10 @@ RUN mkdir -p /opt/sbx-dev/bin /opt/sbx-dev/java /opt/sbx-dev/maven \
  && case "$TARGETARCH" in \
       arm64) java_arch=aarch64; uv_arch=aarch64; \
         yq_sha=89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67; \
-        uv_sha=33566e9a9736a658745e843cae59e9d749c46b370ec1a96394a1bbae4cfc64bc ;; \
+        uv_sha=491d65a789c851fd4c05d7bcd053086bcfd0c949f4bacf80dff267da2d2b16bc ;; \
       amd64) java_arch=x64; uv_arch=x86_64; \
         yq_sha=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973; \
-        uv_sha=0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee ;; \
+        uv_sha=7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595 ;; \
       *) exit 1 ;; \
     esac \
  && curl -fsSL "https://api.adoptium.net/v3/binary/version/jdk-25.0.5.1%2B2/linux/$java_arch/jdk/hotspot/normal/eclipse" | tar -xz -C /opt/sbx-dev/java --strip-components=1 \
@@ -38,7 +38,7 @@ RUN mkdir -p /opt/sbx-dev/bin /opt/sbx-dev/java /opt/sbx-dev/maven \
  && curl -fsSL "https://github.com/mikefarah/yq/releases/download/v4.54.3/yq_linux_$TARGETARCH" -o /opt/sbx-dev/bin/yq \
  && printf "%s  %s\n" "$yq_sha" /opt/sbx-dev/bin/yq | sha256sum -c - \
  && chmod +x /opt/sbx-dev/bin/yq \
- && curl -fsSL "https://github.com/astral-sh/uv/releases/download/0.13.12/uv-$uv_arch-unknown-linux-gnu.tar.gz" -o /tmp/uv.tar.gz \
+ && curl -fsSL "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-$uv_arch-unknown-linux-gnu.tar.gz" -o /tmp/uv.tar.gz \
  && printf "%s  %s\n" "$uv_sha" /tmp/uv.tar.gz | sha256sum -c - \
  && tar -xzf /tmp/uv.tar.gz -C /tmp \
  && rm /tmp/uv.tar.gz \
