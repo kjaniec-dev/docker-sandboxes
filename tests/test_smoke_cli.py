@@ -41,8 +41,8 @@ if args == ["version", "--json"]:
     print(os.environ.get("SBX_TEST_VERSION") or json.dumps({"client": {"version": "v0.56.0"}}))
     sys.exit(0)
 if args[:2] == ["settings", "get"]:
-    setting = {"browser.enabled": "SBX_TEST_BROWSER", "ssh.agentForwardingEnabled": "SBX_TEST_SSH"}[args[2]]
-    value = os.environ.get(setting, "false")
+    setting = {"browser.enabled": "SBX_TEST_BROWSER", "ssh.agentForwardingEnabled": "SBX_TEST_SSH", "secret.allowPlaintextHTTP": "SBX_TEST_PLAINTEXT"}[args[2]]
+    value = os.environ.get(setting, "none" if args[2] == "secret.allowPlaintextHTTP" else "false")
     if value == "error":
         sys.exit(23)
     print(value)
@@ -123,7 +123,7 @@ path.write_text(json.dumps(state))
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS", "SBX_SMOKE_DAEMON_LOGS", "SBX_TEST_BROWSER", "SBX_TEST_SSH"):
+        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS", "SBX_SMOKE_DAEMON_LOGS", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT"):
             self.environ.pop(key, None)
         self.environ.update(
             HOME=str(self.base / "home"),
