@@ -86,4 +86,4 @@ class StatusTests(unittest.TestCase):
             result = sbx.doctor()
         self.assertFalse(result["host_access_disabled"])
         self.assertTrue(result["https_only"])
-        self.assertNotIn("secret", str(result))
+        self.assertNotIn("do-not-export", str(result))
