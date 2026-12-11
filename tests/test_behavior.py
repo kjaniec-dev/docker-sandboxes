@@ -72,8 +72,8 @@ if args == ["version", "--json"]:
         "server": {"state": "unavailable", "error": "sandbox daemon not running"},
     })))
 elif args[:2] == ["settings", "get"]:
-    setting = {"browser.enabled": "SBX_TEST_BROWSER", "ssh.agentForwardingEnabled": "SBX_TEST_SSH"}[args[2]]
-    value = os.environ.get(setting, "false")
+    setting = {"browser.enabled": "SBX_TEST_BROWSER", "ssh.agentForwardingEnabled": "SBX_TEST_SSH", "secret.allowPlaintextHTTP": "SBX_TEST_PLAINTEXT"}[args[2]]
+    value = os.environ.get(setting, "none" if args[2] == "secret.allowPlaintextHTTP" else "false")
     if value == "error":
         sys.exit(23)
     print(value)
@@ -107,7 +107,7 @@ elif args[:1] != ["run"]:
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
+        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
             self.environ.pop(key, None)
         self.environ.update(HOME=str(self.home), PATH=str(self.tools) + os.pathsep + os.environ["PATH"],
                             SBX_TEST_LOG=str(self.log), SBX_GIT_AUDIT="strict",
@@ -165,6 +165,8 @@ elif args[:1] != ["run"]:
     def test_updated_kit_host_access_fails_closed_before_provision(self):
         for agent, extra, message in (
             ("claude", {"SBX_TEST_BROWSER": "true"}, "browser.enabled"),
+            ("claude", {"SBX_TEST_PLAINTEXT": "localhost"}, "secret.allowPlaintextHTTP"),
+            ("junie", {"SBX_TEST_PLAINTEXT": "all"}, "secret.allowPlaintextHTTP"),
             ("codex", {"SBX_TEST_SSH": "true"}, "ssh.agentForwardingEnabled"),
             ("codex", {"SBX_TEST_SSH": "error"}, "cannot verify"),
             ("opencode", {"SBX_TEST_BROWSER": "unknown"}, "browser.enabled"),
