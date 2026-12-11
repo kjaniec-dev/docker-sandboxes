@@ -29,7 +29,7 @@ def get_json(url):
     return json.loads(data)
 
 
-def manifest(repo, reference):
+def manifest(repo, reference, *, descriptor=False):
     query = urlencode({"service": "registry.docker.io", "scope": f"repository:{repo}:pull"})
     token = get_json(f"https://auth.docker.io/token?{query}")["token"]
     data, headers = fetch(
@@ -42,7 +42,17 @@ def manifest(repo, reference):
         raise RuntimeError(f"registry digest mismatch: {repo}:{reference}")
     if reference.startswith("sha256:") and reference != digest:
         raise RuntimeError(f"pinned manifest mismatch: {repo}:{reference}")
+    if descriptor:
+        raw = json.loads(data).get("annotations", {}).get("vnd.docker.sandbox.kit.descriptor")
+        if not raw:
+            raise RuntimeError(f"missing kit descriptor: {repo}:{reference}")
+        return digest, json.loads(raw)
     return digest
+
+
+def declaration(value):
+    return {key: item for key, item in value.items()
+            if key not in {"version", "description", "displayName", "name", "icon"}}
 
 
 def version_key(value):
@@ -63,21 +73,30 @@ def audit_kits():
     }:
         raise RuntimeError("expected six audited kit repositories")
     for repo, digests in sorted(pins.items()):
-        for digest in sorted(digests):
-            manifest(repo, digest)
+        old = [manifest(repo, digest, descriptor=True)[1] for digest in sorted(digests)]
         page = get_json(f"https://hub.docker.com/v2/repositories/{repo}/tags?page_size=100")
         tags = [row["name"] for row in page["results"] if version_key(row["name"])]
         if not tags:
             raise RuntimeError(f"no versioned stable candidate in first tag page: {repo}")
         candidate = max(tags, key=version_key)
-        current = manifest(repo, candidate)
+        current, desc = manifest(repo, candidate, descriptor=True)
+        same = all(declaration(value) == declaration(desc) for value in old)
+        if not same:
+            for previous in old:
+                before, after = declaration(previous), declaration(desc)
+                changed = sorted(key for key in before.keys() | after.keys()
+                                 if before.get(key) != after.get(key))
+                print(json.dumps({"kind": "declaration-diff", "repository": repo,
+                                  "changed_keys": changed,
+                                  "before": {key: before.get(key) for key in changed},
+                                  "after": {key: after.get(key) for key in changed}}), flush=True)
         print(json.dumps({
             "kind": "kit", "repository": repo, "verified_pins": sorted(digests),
             "candidate_tag": candidate, "candidate_digest": current,
             "candidate_in_pins": current in digests,
             "scope": "highest numeric stable candidate on first Docker Hub tag page",
             "more_tag_pages": bool(page.get("next")),
-            "capability_review": "PENDING",
+            "capability_review": "IDENTICAL_DECLARATION" if same else "CHANGED_REVIEW_REQUIRED",
         }), flush=True)
 
 
@@ -138,9 +157,20 @@ def audit_assets():
             if actual != expected:
                 raise RuntimeError(f"package hash mismatch: {repo}:{tag}/{asset}")
             latest = get_json(f"https://api.github.com/repos/{repo}/releases/latest")
+            candidate_tag = latest["tag_name"]
+            candidate_sha = actual
+            if candidate_tag != tag:
+                candidate_sha = hash_asset(f"https://github.com/{repo}/releases/download/{candidate_tag}/{asset}")
+            entry = next((item for item in latest["assets"] if item["name"] == asset), None)
+            if entry is None:
+                raise RuntimeError(f"latest release missing asset: {repo}:{asset}")
+            published = entry.get("digest")
+            if published and published != "sha256:" + candidate_sha:
+                raise RuntimeError(f"candidate asset digest mismatch: {repo}:{asset}")
             print(json.dumps({
                 "kind": "package", "repository": repo, "tag": tag, "asset": asset,
-                "sha256": actual, "latest_stable_release_tag": latest["tag_name"],
+                "sha256": actual, "latest_stable_release_tag": candidate_tag,
+                "candidate_sha256": candidate_sha, "published_digest": published,
             }), flush=True)
 
 
@@ -148,5 +178,5 @@ if __name__ == "__main__":
     audit_kits()
     audit_bases()
     audit_assets()
-    print("Manifest existence and pinned yq/uv bytes verified. Candidate capabilities, provenance,")
+    print("Manifest existence, declaration comparison and yq/uv asset bytes verified. Provenance,")
     print("other package versions and hashes, and runtime acceptance are NOT established.")
