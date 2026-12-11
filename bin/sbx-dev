@@ -28,6 +28,7 @@ usage:
 profile:
   SBX_PROFILE=personal   # default
   SBX_PROFILE=client
+  SBX_PERSISTENT_CACHE=1 # dedicated -cache sandbox, retained guest cache
   SBX_NO_PROGRESS=1      # suppress startup progress on agent attachment
 EOF
 }
@@ -174,6 +175,14 @@ case "${SBX_AUTO_PORTS-0}" in
     name="${name}-ports"
     ;;
   *) echo "sbx-dev: SBX_AUTO_PORTS must be 0 or 1" >&2; exit 2 ;;
+esac
+case "${SBX_PERSISTENT_CACHE-0}" in
+  0) ;;
+  1)
+    files+=("$ROOT/env/features/persistent-cache.sbxenv.yaml")
+    name="${name}-cache"
+    ;;
+  *) echo "sbx-dev: SBX_PERSISTENT_CACHE must be 0 or 1" >&2; exit 2 ;;
 esac
 local_overlay="$config_root/$profile.sbxenv.yaml"
 [[ -f "$local_overlay" ]] && files+=("$local_overlay")
