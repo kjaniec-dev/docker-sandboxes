@@ -281,8 +281,38 @@ def check_gateway_merge_guard(path, key):
     print("smoke-check: installed official gateway hook rejects malformed MCP without data loss")
 
 
+def check_native_identity(workspace, sandbox):
+    check(os.environ.get("SANDBOX_NAME") == sandbox, "Native sandbox name mismatch")
+    check(bool(os.environ.get("SANDBOX_ID")), "Native sandbox ID missing")
+    check(bool(os.environ.get("IS_SANDBOX")), "Native IS_SANDBOX missing")
+    native_workspace = os.environ.get("WORKSPACE_DIR")
+    check(native_workspace and Path(native_workspace).resolve() == Path(workspace).resolve(),
+          "Native workspace path mismatch")
+    print("smoke-check: native SBX identity passed")
+
+
+def check_persistent_cache(stage, sandbox):
+    root = Path("/home/agent/.sbx-build-cache")
+    check(root.is_dir() and not root.is_symlink() and root.stat().st_uid == os.getuid(),
+          "Persistent cache must be a guest-owned directory")
+    for key, subdir in (("GOCACHE", "go-build"), ("GOMODCACHE", "go-mod"),
+                        ("NPM_CONFIG_CACHE", "npm"), ("UV_CACHE_DIR", "uv"), ("PIP_CACHE_DIR", "pip")):
+        check(os.environ.get(key) == str(root / subdir), f"Cache environment mismatch: {key}")
+    marker = root / ".sbx-smoke-marker"
+    if stage == "fresh":
+        check(not marker.exists() and not marker.is_symlink(), "Fresh cache unexpectedly contains marker")
+        marker.write_text(sandbox)
+    else:
+        check(marker.is_file() and not marker.is_symlink() and marker.read_text() == sandbox,
+              f"Persistent cache did not survive {stage}")
+    print(f"smoke-check: persistent cache {stage} passed")
+
+
 def main():
-    agent, workspace, stage, sandbox = sys.argv[1:]
+    agent, workspace, cache_enabled, stage, sandbox = sys.argv[1:]
+    check_native_identity(workspace, sandbox)
+    if cache_enabled == "1":
+        check_persistent_cache(stage, sandbox)
     os.chdir(workspace)
     check_lifecycle(stage, Path.home() / ".sbx-smoke-lifecycle", sandbox)
     check_workspace_ignore(workspace)
