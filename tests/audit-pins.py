@@ -2,9 +2,10 @@
 """Read-only public registry and package audit; never edits pins or runs images."""
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -20,6 +21,11 @@ ACCEPT = ", ".join((
 
 def fetch(url, headers=None):
     request = Request(url, headers={"User-Agent": "sbx-pins-audit", **(headers or {})})
+    # Authenticate only GitHub API metadata requests. Never forward the CI token on redirects.
+    parsed = urlsplit(url)
+    token = os.environ.get("GH_TOKEN")
+    if token and parsed.scheme == "https" and parsed.netloc == "api.github.com":
+        request.add_unredirected_header("Authorization", f"Bearer {token}")
     with urlopen(request, timeout=60) as response:
         return response.read(), response.headers
 
