@@ -24,6 +24,10 @@ case "${SBX_AUTO_PORTS-0}" in
   0|1) ;;
   *) echo "smoke: SBX_AUTO_PORTS must be 0 or 1" >&2; exit 2 ;;
 esac
+case "${SBX_PERSISTENT_CACHE-0}" in
+  0|1) ;;
+  *) echo "smoke: SBX_PERSISTENT_CACHE must be 0 or 1" >&2; exit 2 ;;
+esac
 case "${SBX_SMOKE_DAEMON_LOGS-0}" in
   0|1) ;;
   *) echo "smoke: SBX_SMOKE_DAEMON_LOGS must be 0 or 1" >&2; exit 2 ;;
@@ -36,6 +40,9 @@ mkdir -p "$logs"
 files=("$ROOT/env/$profile/$agent.sbxenv.yaml" "$ROOT/env/common.sbxenv.yaml")
 if [[ "${SBX_AUTO_PORTS-0}" == 1 ]]; then
   files+=("$ROOT/env/features/auto-ports.sbxenv.yaml")
+fi
+if [[ "${SBX_PERSISTENT_CACHE-0}" == 1 ]]; then
+  files+=("$ROOT/env/features/persistent-cache.sbxenv.yaml")
 fi
 [[ ! -f "$config_root/$profile.sbxenv.yaml" ]] || files+=("$config_root/$profile.sbxenv.yaml")
 args=(--name "$name" --env-arg "workspace=$repo")
@@ -68,6 +75,9 @@ cleanup() {
         exit 1
       fi
     fi
+  fi
+  if [[ "$owned" == true ]]; then
+    echo "smoke: SBX 0.56 retains kit volumes; review sbx volume ls --sandbox $name before deleting individual volumes" >&2
   fi
   rm -rf "$repo"
   exit "$status"
@@ -113,7 +123,7 @@ check() {
     check_args=(env exec -i "${args[@]}" --env "ANTHROPIC_AUTH_TOKEN=$vertex_placeholder" "${files[@]}" --)
   fi
   local status=0
-  sbx "${check_args[@]}" /opt/sbx-dev/serena/bin/python - "$agent" "$repo" "$stage" "$name" \
+  sbx "${check_args[@]}" /opt/sbx-dev/serena/bin/python - "$agent" "$repo" "${SBX_PERSISTENT_CACHE-0}" "$stage" "$name" \
     < "$ROOT/tests/smoke-check.py" >"$logs/$stage-check.log" 2>&1 || status=$?
   [[ "$status" == 0 ]] || exec_failed "$stage" "infrastructure check" "$status"
   if [[ "${SBX_SMOKE_MODEL:-0}" == 1 ]]; then
