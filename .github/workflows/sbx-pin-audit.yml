@@ -1,0 +1,25 @@
+name: SBX read-only pin audit
+
+on:
+  pull_request:
+    paths:
+      - 'env/**'
+      - 'mixins/**'
+      - 'workloads/**'
+      - 'tests/audit-pins.py'
+      - '.github/workflows/sbx-pin-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Audit public manifests and pinned binary SHA256
+        run: python3 tests/audit-pins.py
