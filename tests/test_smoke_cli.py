@@ -123,7 +123,7 @@ path.write_text(json.dumps(state))
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS", "SBX_SMOKE_DAEMON_LOGS", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT"):
+        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS", "SBX_PERSISTENT_CACHE", "SBX_SMOKE_DAEMON_LOGS", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT"):
             self.environ.pop(key, None)
         self.environ.update(
             HOME=str(self.base / "home"),
@@ -187,6 +187,22 @@ path.write_text(json.dumps(state))
         for call in self.calls():
             if call[:2] in (["env", "run"], ["env", "rm"]):
                 self.assertEqual(call.count(feature), 1, call)
+
+    def test_optional_cache_composes_and_is_checked_in_each_lifecycle_stage(self):
+        result = self.run_smoke(SBX_PERSISTENT_CACHE="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        feature = str(ROOT / "env/features/persistent-cache.sbxenv.yaml")
+        for call in self.calls():
+            if call[:2] in (["env", "run"], ["env", "rm"]):
+                self.assertEqual(call.count(feature), 1, call)
+            if call[:2] == ["exec", "-i"]:
+                self.assertEqual(call[-3], "1")
+        self.assertIn("retains kit volumes", result.stderr)
+
+    def test_invalid_cache_opt_in_never_provisions(self):
+        result = self.run_smoke(SBX_PERSISTENT_CACHE="yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any(call[:2] == ["env", "run"] for call in self.calls()))
 
     def test_optional_auto_ports_rejects_invalid_value_before_creation(self):
         result = self.run_smoke(SBX_AUTO_PORTS="yes")
