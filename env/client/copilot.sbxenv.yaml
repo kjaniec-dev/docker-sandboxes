@@ -5,8 +5,8 @@ args:
     default: /home/agent/.copilot/skills
 
 kits:
-  # Official Copilot V3 workload 1.0.120, registry manifest verified 2026-12-04.
-  - docker.io/sbx/copilot@sha256:2f8af6c1b6d1aab59a9b308db34580b6deaa640cdd42c4a354fc43eca4c696da
+  # Official Copilot V3 workload 1.0.124, registry manifest verified 2026-12-11.
+  - docker.io/sbx/copilot@sha256:dc54ef747f262740afe0ce54c1be041d14fb55479bce3307931ecb443ada8ed1
 
 env:
   SBX_AGENT_KIND: copilot
