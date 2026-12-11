@@ -5,8 +5,8 @@ args:
     default: /home/agent/.gemini/config/skills
 
 kits:
-  # Official 1.5.23, manifest verified 2026-12-04; native context/egress acceptance pending.
-  - docker.io/sbx/antigravity@sha256:6a7962ea2f2b6994b05e343642faa52d2892833a4d93841f45495384390e76d8
+  # Official 1.5.29, manifest verified 2026-12-11; native context/egress acceptance pending.
+  - docker.io/sbx/antigravity@sha256:63f5a9b7544035c18069be156df08293bd4ca1c26964e539e166aba6ac8b13dd
 
 env:
   SBX_AGENT_KIND: antigravity
