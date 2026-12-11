@@ -81,8 +81,9 @@ class StatusTests(unittest.TestCase):
 
     def test_doctor_does_not_emit_raw_diagnostics(self):
         with patch.object(sbx, "version", return_value={"client": "v0.56.0"}), patch.object(
-            sbx, "native", side_effect=["false\n", "true\n"]
+            sbx, "native", side_effect=["false\n", "true\n", "none\n"]
         ), patch.object(sbx, "structured", return_value={"secret": "do-not-export"}):
             result = sbx.doctor()
         self.assertFalse(result["host_access_disabled"])
+        self.assertTrue(result["https_only"])
         self.assertNotIn("secret", str(result))
