@@ -6,8 +6,8 @@ args:
 
 kits:
   - ../../workloads/opencode-dev
-  # Official 2.4.4, manifest verified 2026-12-04.
-  - docker.io/sbx/opencode-mixin@sha256:d232c2287a252de2ef12c73a98d911be5378ef6e81b0950d42aeef75c46327b3
+  # Official 2.5.0, manifest verified 2026-12-11.
+  - docker.io/sbx/opencode-mixin@sha256:8123b57280755c11e5c55460da33e8c595db087dea84acc294f7bd73592e7115
 
 env:
   SBX_AGENT_KIND: opencode
