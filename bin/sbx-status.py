@@ -80,7 +80,7 @@ def ports(sandbox):
             if not (1 <= host_port <= 65535 and 1 <= sandbox_port <= 65535):
                 raise ValueError("invalid port")
             item["loopback"] = address.is_loopback
-            if address.is_loopback and item.get("protocol", "").startswith("tcp"):
+            if address.is_loopback and str(item.get("protocol", "")).startswith("tcp"):
                 host = f"[{address}]" if address.version == 6 else str(address)
                 item["local_http_url"] = f"http://{host}:{host_port}"
         except (KeyError, TypeError, ValueError):
@@ -159,12 +159,19 @@ def doctor():
     for key in ("browser.enabled", "ssh.agentForwardingEnabled"):
         value = native("settings", "get", key).strip()
         report["settings"][key] = value if value in ("true", "false") else "unknown"
+    plaintext = native("settings", "get", "secret.allowPlaintextHTTP").strip()
+    report["settings"]["secret.allowPlaintextHTTP"] = (
+        plaintext if plaintext in ("none", "localhost", "all") else "unknown"
+    )
     # No --upload; only locally generated diagnostic data. Avoid raw logs.
     diagnostic = structured("diagnose", "--format", "json")
     if not isinstance(diagnostic, (dict, list)):
         raise Failure("unexpected diagnostic document")
     report["diagnostics_available"] = True
-    report["host_access_disabled"] = all(v == "false" for v in report["settings"].values())
+    report["host_access_disabled"] = all(
+        report["settings"][key] == "false" for key in ("browser.enabled", "ssh.agentForwardingEnabled")
+    )
+    report["https_only"] = plaintext == "none"
     return report
 
 
