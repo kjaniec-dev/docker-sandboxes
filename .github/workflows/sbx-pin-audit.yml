@@ -22,4 +22,6 @@ jobs:
         with:
           persist-credentials: false
       - name: Audit public manifests and pinned binary SHA256
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 tests/audit-pins.py
