@@ -63,9 +63,11 @@ RUN mkdir -p /opt/sbx-dev/bin /opt/sbx-dev/java /opt/sbx-dev/python315 /opt/sbx-
  && tar -xzf /tmp/uv.tar.gz -C /tmp \
  && rm /tmp/uv.tar.gz \
  && cp "/tmp/uv-$uv_arch-unknown-linux-gnu/uv" /opt/sbx-dev/bin/uv \
- && /opt/sbx-dev/bin/uv python install 3.13.18 \
- && /opt/sbx-dev/bin/uv venv --python 3.13.18 /opt/sbx-dev/serena \
+ && /opt/sbx-dev/bin/uv python install 3.14.11 \
+ && /opt/sbx-dev/bin/uv venv --python 3.14.11 /opt/sbx-dev/serena \
  && /opt/sbx-dev/bin/uv pip install --python /opt/sbx-dev/serena/bin/python serena-agent==1.7.0 \
+ && test "$(/opt/sbx-dev/serena/bin/python --version)" = "Python 3.14.11" \
+ && /opt/sbx-dev/serena/bin/serena --help >/dev/null \
  && ln -s ../maven/bin/mvn /opt/sbx-dev/bin/mvn \
  && ln -s ../gradle-9.9.4/bin/gradle /opt/sbx-dev/bin/gradle
 RUN npm install -g pnpm@10.34.9 corepack@0.36.0 @playwright/cli@0.1.25 \
