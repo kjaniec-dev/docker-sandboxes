@@ -5,8 +5,8 @@ args:
     default: /home/agent/.agents/skills
 
 kits:
-  # Official 0.175.0, manifest audited 2026-12-11; owner approved chatgpt.com API-key binding.
-  - docker.io/sbx/codex@sha256:34dfbc5aa0cfec546da611f58b539fcae47ec6ce943a1c1f6cfab4b2783b4e67
+  # Official 0.177.3, manifest audited 2026-12-12; owner approved chatgpt.com API-key binding.
+  - docker.io/sbx/codex@sha256:99567a0ecba7d9821c8d80c2e66069c36e7ac400056eec3dd96dff2cd666b412
 
 env:
   SBX_AGENT_KIND: codex
