@@ -56,8 +56,20 @@ def main():
     targets.update(fd=str(executables / "fdfind"), serena=str(root / "serena/bin/serena"),
                    pnpm=str(root / "npm/bin/pnpm"), corepack=str(root / "npm/bin/corepack"),
                    **{"playwright-cli": str(root / "npm/bin/playwright-cli")})
+    # Keep vendor runtimes intact. Expose the pinned development toolchains
+    # explicitly even when an official agent already supplies an older runtime.
+    targets.update(node26=str(root / "node/bin/node"), go127=str(root / "go/bin/go"))
     for name, target in targets.items():
         write_wrapper(root, name, target)
+    npm = root / "bin/npm26"
+    npm.write_text('#!/bin/sh\nexec /opt/sbx-dev/bin/node26 /opt/sbx-dev/node/lib/node_modules/npm/bin/npm-cli.js "$@"\n')
+    npm.chmod(0o755)
+    # JDKs must resolve their own libjli and JVM, not the shared library export.
+    for name in ("java", "javac", "jar"):
+        (root / "bin" / (name + "27")).symlink_to(root / "java27/bin" / name)
+    python = root / "bin/python3.15"
+    python.write_text('#!/bin/sh\nexec /opt/sbx-dev/python315/bin/python3.15 "$@"\n')
+    python.chmod(0o755)
 
 
 if __name__ == "__main__":
