@@ -68,7 +68,11 @@ class AdapterTests(unittest.TestCase):
                 self.assertEqual(actual["preferences"], original["preferences"])
                 self.assertEqual(actual[key]["other"], original[key]["other"])
                 self.assertEqual(actual[key]["mcp-gateway"], original[key]["mcp-gateway"])
-                self.assertIn("serena", actual[key])
+                server = actual[key]["serena"]
+                command = server["command"]
+                argv = command if isinstance(command, list) else [command, *server["args"]]
+                self.assertEqual(argv, ["serena", "start-mcp-server", "--context=ide-assistant",
+                                        "--project-from-cwd", "--agent-interface", "tools"])
                 before = path.read_bytes()
                 self.assertEqual(self.invoke(agent).returncode, 0)
                 self.assertEqual(path.read_bytes(), before)
@@ -261,7 +265,7 @@ class AdapterTests(unittest.TestCase):
     def test_codex_existing_local_server_is_preserved(self):
         original = ('model = "custom"\n[mcp_servers.remote]\nurl = "https://remote.invalid"\n'
                     '[mcp_servers.serena]\ncommand = "serena"\n'
-                    'args = ["start-mcp-server", "--context=codex", "--project-from-cwd"]\n')
+                    'args = ["start-mcp-server", "--context=codex", "--project-from-cwd", "--agent-interface", "tools"]\n')
         path = self.fixture(".codex/config.toml", original)
         result = self.invoke("codex")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -269,7 +273,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_codex_ignores_inherited_configuration_and_workspace(self):
         original = ('[mcp_servers.serena]\ncommand = "serena"\n'
-                    'args = ["start-mcp-server", "--context=codex", "--project-from-cwd"]\n')
+                    'args = ["start-mcp-server", "--context=codex", "--project-from-cwd", "--agent-interface", "tools"]\n')
         local = self.fixture(".codex/config.toml", original)
         inherited = self.fixture("inherited-codex/config.toml", "broken = [")
         with patch.dict(os.environ, {"CODEX_HOME": str(inherited.parent),
@@ -282,7 +286,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_empty_codex_home_uses_agent_home(self):
         original = ('[mcp_servers.serena]\ncommand = "serena"\n'
-                    'args = ["start-mcp-server", "--context=codex", "--project-from-cwd"]\n')
+                    'args = ["start-mcp-server", "--context=codex", "--project-from-cwd", "--agent-interface", "tools"]\n')
         path = self.fixture(".codex/config.toml", original)
         result = self.invoke("codex", {"CODEX_HOME": "", "PATH": "/nonexistent"})
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -294,7 +298,7 @@ class AdapterTests(unittest.TestCase):
         context = self.fixture(".codex/AGENTS.md", "Read /usr/share/sandbox/kit/dev/dev-context.md\n")
         before = context.read_bytes()
         original = ('[mcp_servers.serena]\ncommand = "serena"\n'
-                    'args = ["start-mcp-server", "--context=codex", "--project-from-cwd"]\n')
+                    'args = ["start-mcp-server", "--context=codex", "--project-from-cwd", "--agent-interface", "tools"]\n')
         self.fixture(".codex/config.toml", original)
         result = self.invoke("codex", {"WORKSPACE_DIR": str(workspace)})
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -306,7 +310,7 @@ class AdapterTests(unittest.TestCase):
         workspace.mkdir()
         self.fixture("AGENTS.md", "Old ancestor context\n")
         self.fixture(".codex/config.toml", '[mcp_servers.serena]\ncommand = "serena"\n'
-                     'args = ["start-mcp-server", "--context=codex", "--project-from-cwd"]\n')
+                     'args = ["start-mcp-server", "--context=codex", "--project-from-cwd", "--agent-interface", "tools"]\n')
         result = self.invoke("codex", {"WORKSPACE_DIR": str(workspace)})
         self.assertEqual(result.returncode, 0, result.stderr)
         context = self.home / ".codex/AGENTS.md"
