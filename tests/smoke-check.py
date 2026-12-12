@@ -341,8 +341,8 @@ def main():
     check(run(["go127", "version"]).split()[2] == "go1.27.5", "Go pin mismatch")
     check(run(["python3.15", "--version"]).strip() == "Python 3.15.3", "Python 3.15 pin mismatch")
     run(["python3.15", "-c", "import ssl, sqlite3, venv"])
-    run(["/opt/sbx-dev/serena/bin/python", "-c",
-         "import sys; assert sys.version_info[:2] == (3, 13)"])
+    check(run(["/opt/sbx-dev/serena/bin/python", "--version"]).strip() == "Python 3.14.11",
+          "Serena requires the pinned active-support Python 3.14.11")
     # Exercise the workload's distro rg, including on 16 KiB ARM64 kernels.
     run(["getconf", "PAGE_SIZE"])
     check(shutil.which("rg") == "/usr/bin/rg",
