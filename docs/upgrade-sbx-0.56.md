@@ -148,13 +148,14 @@ The same audit verified Temurin 25.0.5.1+2 for Linux arm64/amd64, Maven 3.10.3
 against the publisher SHA512, and Gradle 9.9.4 against the publisher SHA256.
 The Dockerfile now verifies all three archives with pinned SHA256 before extraction.
 uv 0.13.15 is pinned for both architectures against the publisher digest; yq is
-unchanged. Node, Go, Debian and shell-docker digests remain the audited pins.
+unchanged. Debian and shell-docker digests remain the audited pins.
+
+The owner requires the latest LTS line where available, otherwise the latest stable supported release. Final project toolchains: Temurin Java 25.0.5.1+2 LTS (no Java 27), Node.js 26.15.0 LTS and Go 1.27.5, with exact multiarch OCI digests, plus Python 3.15.3 using the 20261211 publisher-verified standalone archives for both architectures. Existing vendor Node/Go/Python runtimes remain untouched; use `node26`, `npm26`, `go127` and `python3.15` for the pinned project toolchains. Serena remains on Python 3.13.18 for compatibility. Java 25 remains the default. Native smoke checks exact project toolchain versions; build and runtime remain pending.
 
 Additional version inventory (not a transitive dependency lock): pnpm 10.34.9
 (latest major 12), corepack 0.36.0 (candidate 0.37.0), Playwright CLI 0.1.25
-(candidate 0.1.26), gopls 0.24.0 (candidate 0.25.0), goimports 0.52.0 (candidate
-0.54.0), staticcheck 0.8.2 (current), govulncheck 1.9.0 (candidate 1.11.0), delve
-1.27.2 (current), golangci-lint 2.15.0 (candidate 2.16.0), Serena 1.7.0 (candidate
+(candidate 0.1.26), gopls 0.25.0, goimports 0.54.0, staticcheck 0.8.2 (current), govulncheck 1.11.0, delve
+1.27.2 (current), golangci-lint 2.16.0, Serena 1.7.0 (candidate
 2.1.0), uv-managed Python 3.13.18. Keep these established tool pins for this
 acceptance rather than introduce additional toolchain or major-version changes
 without a compatibility build. The audit reports versions and npm integrity
