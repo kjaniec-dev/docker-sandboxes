@@ -203,6 +203,17 @@ both Linux architectures. Existing conflicting user MCP configuration remains
 fail-closed; do not overwrite user settings or remove valuable sandbox data.
 Native smoke must still pass with the actual installed kit.
 
+## OpenCode v3 dependency resolution
+
+The official OpenCode mixin 2.5.1 requires coreutils, jq, flock and glibc >= 2.17.
+The local workload now declares these features, with the companion Dockerfile
+verifying the commands and minimum libc ABI in the pinned base before publishing
+the declaration. The ABI minimum is not an installed package version or a
+downgrade. No network permissions, agent pins or runtime versions are changed.
+Hosted CI builds the workload on both architectures; the registry audit checks
+the pinned mixin's requirement set. A successful env plan alone does not prove
+that kit resolution succeeds at creation. Native smoke remains required.
+
 ## Manual macOS smoke: PENDING / NOT RUN
 
 Owner only, from the exact candidate HEAD and a clean checkout. Preserve earlier
