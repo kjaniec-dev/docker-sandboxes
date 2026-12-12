@@ -20,7 +20,7 @@ fi
 command -v sbx >/dev/null || { echo "validate: SBX 0.56.0+ is required" >&2; exit 1; }
 export SBX_KIT_BUILDER="${SBX_KIT_BUILDER-sandbox}"
 sbx version --json | python3 "$ROOT/bin/check-sbx-version.py"
-for kit in workloads/claude-dev workloads/opencode-dev workloads/junie-dev mixins/dev mixins/vertex mixins/auto-ports mixins/persistent-cache; do
+for kit in workloads/claude-dev workloads/opencode-dev workloads/junie-dev mixins/dev mixins/vertex mixins/auto-ports mixins/persistent-cache mixins/dotnet; do
   echo "validate: build/inspect $kit"
   sbx kit inspect "$ROOT/$kit" --json >/dev/null
 done
@@ -50,4 +50,8 @@ echo "validate: plan personal/codex + opt-in persistent cache and ports"
 sbx env plan "$ROOT/env/personal/codex.sbxenv.yaml" "$ROOT/env/common.sbxenv.yaml" \
   "$ROOT/env/features/auto-ports.sbxenv.yaml" "$ROOT/env/features/persistent-cache.sbxenv.yaml" \
   --name "validate-personal-codex-ports-cache" --env-arg "workspace=$tmp" >/dev/null
+echo "validate: plan personal/codex + opt-in dotnet and cache"
+sbx env plan "$ROOT/env/personal/codex.sbxenv.yaml" "$ROOT/env/common.sbxenv.yaml" \
+  "$ROOT/env/features/dotnet.sbxenv.yaml" "$ROOT/env/features/persistent-cache.sbxenv.yaml" \
+  --name "validate-personal-codex-dotnet-cache" --env-arg "workspace=$tmp" >/dev/null
 echo "validate: PASS native kits, seven standard environment plans and opt-in feature plans"
