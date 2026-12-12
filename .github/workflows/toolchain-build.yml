@@ -53,3 +53,26 @@ jobs:
             /opt/sbx-dev/bin/pnpm install --offline --ignore-scripts
             test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
           '
+
+      - name: Verify Serena 2.1 MCP symbol lookup
+        run: |
+          docker run --rm --entrypoint sh \
+            -v "$GITHUB_WORKSPACE:/src:ro" sbx-dev-check -eu -c '
+              export PATH=/opt/sbx-dev/bin:$PATH
+              export HOME="$(mktemp -d)"
+              export SBX_AGENT_KIND=claude
+              project="$(mktemp -d)"
+              cd "$project"
+              git init -q
+              printf "def smoke_symbol():\n    return 42\n" > main.py
+              /opt/sbx-dev/serena/bin/python /src/mixins/dev/configure-agent.py
+              /opt/sbx-dev/serena/bin/python -B -c "
+          import importlib.util, json, os
+          from pathlib import Path
+          spec = importlib.util.spec_from_file_location(\"smoke_check\", \"/src/tests/smoke-check.py\")
+          smoke = importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(smoke)
+          server = json.loads((Path.home() / \".claude.json\").read_text())[\"mcpServers\"][\"serena\"]
+          smoke.check_serena([server[\"command\"], *server[\"args\"]], os.getcwd())
+          "
+            '
