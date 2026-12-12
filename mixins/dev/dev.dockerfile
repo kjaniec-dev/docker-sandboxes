@@ -21,17 +21,23 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && test "$(/usr/local/go/bin/go version | cut -d ' ' -f 3)" = go1.27.5
 ENV PATH=/usr/local/go/bin:$PATH \
     JAVA_HOME=/opt/sbx-dev/java \
+    JAVA25_HOME=/opt/sbx-dev/java \
+    JAVA27_HOME=/opt/sbx-dev/java27 \
     NPM_CONFIG_PREFIX=/opt/sbx-dev/npm \
     PLAYWRIGHT_BROWSERS_PATH=/opt/sbx-dev/browsers \
     UV_PYTHON_INSTALL_DIR=/opt/sbx-dev/python
-RUN mkdir -p /opt/sbx-dev/bin /opt/sbx-dev/java /opt/sbx-dev/maven \
+RUN mkdir -p /opt/sbx-dev/bin /opt/sbx-dev/java /opt/sbx-dev/java27 /opt/sbx-dev/python315 /opt/sbx-dev/maven \
  && case "$TARGETARCH" in \
       arm64) java_arch=aarch64; uv_arch=aarch64; \
         java_sha=c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984; \
+        java27_sha=fc6986815165fc9506eb6a01ace00942f5c91c993102355ab01cea3e2de9736d; \
+        python315_sha=786cb313810cb278545221609c69a71f199291d39e3ffa34101d6d739fb9ac31; \
         yq_sha=89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67; \
         uv_sha=9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767 ;; \
       amd64) java_arch=x64; uv_arch=x86_64; \
         java_sha=760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0; \
+        java27_sha=005e57ee860978acfeeff1be2b30f770664fe2b941e9b803c61c76992086d107; \
+        python315_sha=26f40486b03841eb86fe056e5e8d264b6f54d9ce7f6159dd50f81e37b5a7684d; \
         yq_sha=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973; \
         uv_sha=0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab ;; \
       *) exit 1 ;; \
@@ -40,6 +46,16 @@ RUN mkdir -p /opt/sbx-dev/bin /opt/sbx-dev/java /opt/sbx-dev/maven \
  && printf "%s  %s\n" "$java_sha" /tmp/jdk.tar.gz | sha256sum -c - \
  && tar -xzf /tmp/jdk.tar.gz -C /opt/sbx-dev/java --strip-components=1 \
  && rm /tmp/jdk.tar.gz \
+ && curl -fsSL "https://github.com/adoptium/temurin27-binaries/releases/download/jdk-27.0.1.1%2B4/OpenJDK27U-jdk_${java_arch}_linux_hotspot_27.0.1.1_4.tar.gz" -o /tmp/jdk27.tar.gz \
+ && printf "%s  %s\n" "$java27_sha" /tmp/jdk27.tar.gz | sha256sum -c - \
+ && tar -xzf /tmp/jdk27.tar.gz -C /opt/sbx-dev/java27 --strip-components=1 \
+ && rm /tmp/jdk27.tar.gz \
+ && curl -fsSL "https://github.com/astral-sh/python-build-standalone/releases/download/20261211/cpython-3.15.3%2B20261211-$uv_arch-unknown-linux-gnu-install_only.tar.gz" -o /tmp/python315.tar.gz \
+ && printf "%s  %s\n" "$python315_sha" /tmp/python315.tar.gz | sha256sum -c - \
+ && tar -xzf /tmp/python315.tar.gz -C /opt/sbx-dev/python315 --strip-components=1 \
+ && rm /tmp/python315.tar.gz \
+ && test "$(/opt/sbx-dev/java27/bin/javac --version)" = "javac 27.0.1.1" \
+ && test "$(/opt/sbx-dev/python315/bin/python3.15 --version)" = "Python 3.15.3" \
  && curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.tar.gz -o /tmp/maven.tar.gz \
  && printf "%s  %s\n" b1700e1b386c37af31b844749c33b478b7074646af6bd7f399eede47538176a1 /tmp/maven.tar.gz | sha256sum -c - \
  && tar -xzf /tmp/maven.tar.gz -C /opt/sbx-dev/maven --strip-components=1 \
@@ -82,12 +98,19 @@ RUN mkdir -p /opt/sbx-dev/node/bin /opt/sbx-dev/node/lib/node_modules \
  && cp -a /usr/local/go /opt/sbx-dev/go
 COPY export-tools.py /tmp/export-tools.py
 RUN python3 /tmp/export-tools.py \
+ && test "$(/opt/sbx-dev/bin/node26 --version)" = v26.15.0 \
+ && /opt/sbx-dev/bin/npm26 --version \
+ && test "$(/opt/sbx-dev/bin/go127 version | cut -d ' ' -f 3)" = go1.27.5 \
+ && test "$(/opt/sbx-dev/bin/javac27 --version)" = "javac 27.0.1.1" \
+ && test "$(/opt/sbx-dev/bin/python3.15 --version)" = "Python 3.15.3" \
  && mkdir -p /out/usr/local/bin \
  && for tool in java javac jar; do ln -s "/opt/sbx-dev/java/bin/$tool" "/out/usr/local/bin/$tool"; done \
  && chmod -R a+rX /opt/sbx-dev
 FROM scratch
 ENV PATH=/opt/sbx-dev/bin \
     JAVA_HOME=/opt/sbx-dev/java \
+    JAVA25_HOME=/opt/sbx-dev/java \
+    JAVA27_HOME=/opt/sbx-dev/java27 \
     PLAYWRIGHT_BROWSERS_PATH=/opt/sbx-dev/browsers \
     UV_NATIVE_TLS=true
 COPY --from=tools /opt/sbx-dev /opt/sbx-dev
