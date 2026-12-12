@@ -42,6 +42,11 @@ jobs:
             cd /tmp
             test "$(/opt/sbx-dev/bin/node26 --version)" = v26.15.0
             /opt/sbx-dev/bin/npm26 --version
+            fallback="$(mktemp -d)"
+            ln -s /opt/sbx-dev/bin/node26 "$fallback/node"
+            ln -s /opt/sbx-dev/bin/npm26 "$fallback/npm"
+            test "$(PATH="$fallback:/usr/bin:/bin" node --version)" = v26.15.0
+            PATH="$fallback:/usr/bin:/bin" npm --version
             test "$(/opt/sbx-dev/bin/corepack --version)" = 0.37.0
             test "$(/opt/sbx-dev/bin/bun --version)" = 1.4.5
             /opt/sbx-dev/bin/bun -e "if (1 + 1 !== 2) process.exit(1)"
