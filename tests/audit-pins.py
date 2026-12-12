@@ -211,24 +211,8 @@ def published_checksum(url, length):
     return value
 
 
-def audit_latest_language_candidates():
+def audit_python_distribution():
     dockerfile = (ROOT / "mixins/dev/dev.dockerfile").read_text()
-    release = "jdk-27.0.1.1+4"
-    tag = quote(release, safe="")
-    latest = get_json("https://api.github.com/repos/adoptium/temurin27-binaries/releases/latest")
-    if latest["tag_name"] != release:
-        raise RuntimeError("Review newer Temurin release before changing the candidate")
-    for arch in ("aarch64", "x64"):
-        asset = f"OpenJDK27U-jdk_{arch}_linux_hotspot_27.0.1.1_4.tar.gz"
-        url = f"https://github.com/adoptium/temurin27-binaries/releases/download/{tag}/{asset}"
-        expected = published_checksum(url + ".sha256.txt", 64)
-        if hash_asset(url) != expected:
-            raise RuntimeError(f"JDK 27 checksum mismatch: {arch}")
-        match = re.search(rf"java_arch={arch};.*?java27_sha=([0-9a-f]{{64}})", dockerfile, re.DOTALL)
-        if not match or match.group(1) != expected:
-            raise RuntimeError(f"JDK 27 pin mismatch: {arch}")
-        print(json.dumps({"kind": "jdk27-candidate", "arch": arch,
-                          "version": release, "sha256": expected}), flush=True)
     # uv's managed interpreter is a python-build-standalone distribution.
     # Check the precise release assets, including both Linux architectures.
     data = get_json("https://api.github.com/repos/astral-sh/python-build-standalone/releases/tags/20261211")
@@ -361,7 +345,7 @@ def audit_package_versions():
 
 
 if __name__ == "__main__":
-    audit_latest_language_candidates()
+    audit_python_distribution()
     audit_toolchain_candidates()
     audit_kits()
     audit_bases()
