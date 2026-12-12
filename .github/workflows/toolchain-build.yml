@@ -47,7 +47,7 @@ jobs:
             test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
             mkdir -p /tmp/sbx-pnpm-check
             cd /tmp/sbx-pnpm-check
-            printf "%s\n" "{\"name\":\"sbx-pnpm-check\",\"packageManager\":\"pnpm@12.29.0\"}" > package.json
+            printf "%s\n" "{\"name\":\"sbx-pnpm-check\",\"version\":\"1.0.0\",\"private\":true}" > package.json
             test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
             /opt/sbx-dev/bin/pnpm install --offline --ignore-scripts
             test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
