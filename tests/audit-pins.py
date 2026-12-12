@@ -307,6 +307,24 @@ def audit_junie_rebuild():
                           "publisher_signature_verified": False}), flush=True)
 
 
+def audit_dotnet():
+    metadata = get_json("https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json")
+    version = metadata["latest-sdk"]
+    sdk = next(sdk for release in metadata["releases"]
+               for sdk in release.get("sdks", []) if sdk["version"] == version)
+    for arch in ("arm64", "x64"):
+        artifact = next(item for item in sdk["files"] if item["rid"] == f"linux-{arch}"
+                        and item["name"].endswith(".tar.gz"))
+        expected = artifact["hash"].lower()
+        if not re.fullmatch(r"[a-f0-9]{128}", expected):
+            raise RuntimeError("invalid Microsoft release SHA512")
+        if hash_asset(artifact["url"], "sha512") != expected:
+            raise RuntimeError(f".NET SDK SHA512 mismatch: {arch}")
+        print(json.dumps({"kind": "dotnet", "version": version, "arch": arch,
+                          "url": artifact["url"], "sha512": expected,
+                          "sha256": hash_asset(artifact["url"])}), flush=True)
+
+
 def audit_package_versions():
     dockerfile = (ROOT / "mixins/dev/dev.dockerfile").read_text()
     for package, version in re.findall(r"(pnpm|corepack|@playwright/cli)@([\d.]+)", dockerfile):
@@ -350,6 +368,7 @@ def audit_package_versions():
 
 
 if __name__ == "__main__":
+    audit_dotnet()
     audit_python_distribution()
     audit_toolchain_candidates()
     audit_kits()
