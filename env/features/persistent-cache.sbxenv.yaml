@@ -8,3 +8,4 @@ env:
   NPM_CONFIG_CACHE: /home/agent/.sbx-build-cache/npm
   UV_CACHE_DIR: /home/agent/.sbx-build-cache/uv
   PIP_CACHE_DIR: /home/agent/.sbx-build-cache/pip
+  NUGET_PACKAGES: /home/agent/.sbx-build-cache/nuget
