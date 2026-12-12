@@ -5,7 +5,7 @@ Use the same development workflow regardless of the active coding agent:
 - Use **Superpowers** for planning, implementation workflow and verification when the relevant skills are available.
 - Prefer **Context7** through the SBX MCP gateway for current library and framework documentation instead of relying on stale API memory.
 - When Context7 lacks a library or product, fetch the official docs directly. IBM documentation (`www.ibm.com/docs`, `developer.ibm.com`, `cloud.ibm.com/docs`) is reachable from the sandbox.
-- Use **Serena** by default for code navigation and editing when its MCP server is available. Fall back to `rg`/grep only when plain text search fits the case better (literal strings, logs, config, comments, non-code files, or languages Serena does not support).
+- Serena 2.1 uses the explicit `--agent-interface tools` interface in this sandbox. Use **Serena** by default for code navigation and editing when its MCP server is available. Fall back to `rg`/grep only when plain text search fits the case better (literal strings, logs, config, comments, non-code files, or languages Serena does not support).
 - Use the full Serena toolset, not only search:
   - Navigation: `get_symbols_overview`, `find_symbol`, `find_referencing_symbols`; use `search_for_pattern` for regex search within the project.
   - Editing: `replace_symbol_body`, `insert_before_symbol`, `insert_after_symbol`, `rename_symbol`.
