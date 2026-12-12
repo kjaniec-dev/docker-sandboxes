@@ -24,6 +24,10 @@ case "${SBX_AUTO_PORTS-0}" in
   0|1) ;;
   *) echo "smoke: SBX_AUTO_PORTS must be 0 or 1" >&2; exit 2 ;;
 esac
+case "${SBX_DOTNET-0}" in
+  0|1) ;;
+  *) echo "smoke: SBX_DOTNET must be 0 or 1" >&2; exit 2 ;;
+esac
 case "${SBX_PERSISTENT_CACHE-0}" in
   0|1) ;;
   *) echo "smoke: SBX_PERSISTENT_CACHE must be 0 or 1" >&2; exit 2 ;;
@@ -43,6 +47,9 @@ if [[ "${SBX_AUTO_PORTS-0}" == 1 ]]; then
 fi
 if [[ "${SBX_PERSISTENT_CACHE-0}" == 1 ]]; then
   files+=("$ROOT/env/features/persistent-cache.sbxenv.yaml")
+fi
+if [[ "${SBX_DOTNET-0}" == 1 ]]; then
+  files+=("$ROOT/env/features/dotnet.sbxenv.yaml")
 fi
 [[ ! -f "$config_root/$profile.sbxenv.yaml" ]] || files+=("$config_root/$profile.sbxenv.yaml")
 args=(--name "$name" --env-arg "workspace=$repo")
@@ -123,7 +130,7 @@ check() {
     check_args=(env exec -i "${args[@]}" --env "ANTHROPIC_AUTH_TOKEN=$vertex_placeholder" "${files[@]}" --)
   fi
   local status=0
-  sbx "${check_args[@]}" /opt/sbx-dev/serena/bin/python - "$agent" "$repo" "${SBX_PERSISTENT_CACHE-0}" "$stage" "$name" \
+  sbx "${check_args[@]}" /opt/sbx-dev/serena/bin/python - "$agent" "$repo" "${SBX_DOTNET-0}" "${SBX_PERSISTENT_CACHE-0}" "$stage" "$name" \
     < "$ROOT/tests/smoke-check.py" >"$logs/$stage-check.log" 2>&1 || status=$?
   [[ "$status" == 0 ]] || exec_failed "$stage" "infrastructure check" "$status"
   if [[ "${SBX_SMOKE_MODEL:-0}" == 1 ]]; then
