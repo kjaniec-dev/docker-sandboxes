@@ -1,0 +1,52 @@
+name: Toolchain build
+
+on:
+  pull_request:
+    paths:
+      - 'mixins/dev/**'
+      - 'mixins/dotnet/**'
+      - '.github/workflows/toolchain-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and verify optional .NET SDK
+        run: |
+          docker build --platform linux/${{ matrix.arch }} --target sdk \
+            -f mixins/dotnet/dotnet.dockerfile -t sbx-dotnet-check mixins/dotnet
+          docker run --rm --entrypoint /opt/sbx-dotnet/bin/dotnet sbx-dotnet-check --version
+      - name: Build shared development toolchain
+        run: |
+          docker build --platform linux/${{ matrix.arch }} --target tools \
+            -f mixins/dev/dev.dockerfile -t sbx-dev-check mixins/dev
+      - name: Verify pnpm rejects outdated project pins
+        run: |
+          docker run --rm --entrypoint sh sbx-dev-check -eu -c '
+            cd /tmp
+            test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
+            mkdir -p /tmp/sbx-pnpm-check
+            cd /tmp/sbx-pnpm-check
+            printf "%s\n" "{\"name\":\"sbx-pnpm-check\",\"packageManager\":\"pnpm@10.34.9\"}" > package.json
+            if /opt/sbx-dev/bin/pnpm install --offline > /tmp/pnpm.log 2>&1; then
+              echo "Unexpected acceptance of outdated package manager" >&2
+              exit 1
+            fi
+            grep -Ei "packageManager|pnpm@10.34.9|BAD_PM_VERSION" /tmp/pnpm.log
+          '
