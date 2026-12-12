@@ -67,9 +67,10 @@ def main():
         if not target.resolve(strict=True).is_relative_to(root / "npm"):
             raise RuntimeError(f"Unexpected npm CLI target: {name}")
         # pnpm 12 may be a native executable; do not pass it to node.
-        # Its own packageManager version selection respects the project pin.
+        # Disable pnpm's automatic packageManager version switching: use our pin.
         wrapper = root / "bin" / name
-        wrapper.write_text('#!/bin/sh\nexport PATH=/opt/sbx-dev/node/bin:$PATH\n'
+        policy = 'export npm_config_manage_package_manager_versions=false\n' if name == "pnpm" else ''
+        wrapper.write_text('#!/bin/sh\nexport PATH=/opt/sbx-dev/node/bin:$PATH\n' + policy +
                            'export LD_LIBRARY_PATH=/opt/sbx-dev/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\n'
                            'exec "' + str(target) + '" "$@"\n')
         wrapper.chmod(0o755)
