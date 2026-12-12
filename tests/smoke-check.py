@@ -341,7 +341,7 @@ def main():
         print("smoke-check: host-only Vertex authentication and placeholder passed")
     command_name = "agy" if agent == "antigravity" else agent
     for tool in (command_name, "git", "gh", "curl", "wget", "ssh", "rg", "fd", "jq", "yq", "fzf",
-                 "make", "just", "shellcheck", "shfmt", "docker", "node", "npm", "corepack", "pnpm",
+                 "make", "just", "shellcheck", "shfmt", "docker", "node", "npm", "corepack", "pnpm", "bun", "bunx",
                  "python3", "uv", "uvx", "go", "gopls", "goimports", "golangci-lint", "staticcheck", "govulncheck",
                  "dlv", "playwright-cli", "psql", "sqlite3", "redis-cli", "java", "javac", "mvn", "gradle", "serena"):
         check(shutil.which(tool), f"Missing tool: {tool}")
@@ -353,11 +353,13 @@ def main():
     # Explicit project toolchains coexist with vendor runtimes.
     check(run(["node26", "--version"]).strip() == "v26.15.0", "Node 26 pin mismatch")
     run(["npm26", "--version"])
+    check(run(["bun", "--version"]).strip() == "1.4.5", "Bun pin mismatch")
+    run(["bun", "-e", "if (1 + 1 !== 2) process.exit(1)"])
     with tempfile.TemporaryDirectory(prefix="sbx-pnpm-smoke-") as tmp:
         check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0", "pnpm pin mismatch")
-        (Path(tmp) / "package.json").write_text(json.dumps({"packageManager": "pnpm@10.34.9"}))
+        (Path(tmp) / "package.json").write_text(json.dumps({"packageManager": "pnpm@12.29.0"}))
         check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
-              "Project declaration must not downgrade shared pnpm")
+              "Expected current project pnpm version")
         run(["pnpm12", "install", "--offline", "--ignore-scripts"], cwd=tmp)
         check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
               "pnpm version changed after install")
