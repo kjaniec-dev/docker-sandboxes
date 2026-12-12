@@ -337,9 +337,14 @@ def audit_package_versions():
     name = "serena-agent"
     pinned = re.search(r"serena-agent==([\d.]+)", dockerfile).group(1)
     meta = get_json(f"https://pypi.org/pypi/{name}/json")
+    pinned_meta = get_json(f"https://pypi.org/pypi/{name}/{pinned}/json")
     print(json.dumps({"kind": "pypi", "name": name, "pinned": pinned,
-                      "latest": meta["info"]["version"]}), flush=True)
+                      "latest": meta["info"]["version"],
+                      "pinned_requires_python": pinned_meta["info"]["requires_python"],
+                      "latest_requires_python": meta["info"]["requires_python"]}), flush=True)
     python = re.search(r"uv python install ([\d.]+)", dockerfile).group(1)
+    if python != "3.14.11" or f"uv venv --python {python}" not in dockerfile:
+        raise RuntimeError("Serena must use the active-support Python 3.14.11 pin")
     print(json.dumps({"kind": "python", "pinned": python,
                       "source": "uv managed Python; version audit not a binary lock"}), flush=True)
 
