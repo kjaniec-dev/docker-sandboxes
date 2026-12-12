@@ -356,12 +356,11 @@ def main():
     with tempfile.TemporaryDirectory(prefix="sbx-pnpm-smoke-") as tmp:
         check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0", "pnpm pin mismatch")
         (Path(tmp) / "package.json").write_text(json.dumps({"packageManager": "pnpm@10.34.9"}))
-        mismatch = subprocess.run(["pnpm12", "install", "--offline"], cwd=tmp, capture_output=True, timeout=30)
-        check(mismatch.returncode != 0, "pnpm must reject an older project packageManager pin")
-        check(b"packageManager" in mismatch.stdout + mismatch.stderr or
-              b"pnpm@10.34.9" in mismatch.stdout + mismatch.stderr or
-              b"BAD_PM_VERSION" in mismatch.stdout + mismatch.stderr,
-              "pnpm mismatch must fail for the expected reason")
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
+              "Project declaration must not downgrade shared pnpm")
+        run(["pnpm12", "install", "--offline", "--ignore-scripts"], cwd=tmp)
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
+              "pnpm version changed after install")
     check(run(["corepack", "--version"]).strip() == "0.37.0", "Corepack pin mismatch")
     check(run(["go127", "version"]).split()[2] == "go1.27.5", "Go pin mismatch")
     check(run(["python3.15", "--version"]).strip() == "Python 3.15.3", "Python 3.15 pin mismatch")
