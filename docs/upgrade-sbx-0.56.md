@@ -159,7 +159,7 @@ Serena 2.1.0 (Python 3.14.11), gopls 0.25.0, goimports 0.54.0, staticcheck
 0.8.2, govulncheck 1.11.0, delve 1.27.2 and golangci-lint 2.16.0.
 Use the pinned current toolchain only. pnpm uses its native pmOnFail=error policy.
 Projects must adapt; no legacy compatibility shims or old-version acceptance tests.
-CI uses a pnpm 12.29.0 fixture with networking disabled. Bun and bunx are exported
+CI checks installed pnpm 12.29.0 and a dependency-free fixture without a packageManager declaration, with networking disabled. The declaration can trigger pnpm 12's native config dependency resolution against the registry even when it matches the installed version; actual projects may use the already allowed npm registry. No legacy fallback or sandbox network policy change. Bun and bunx are exported
 in the shared toolchain. npm comes from the Node image, not a separate installation.
 Vendor agent runtimes remain untouched. Registry integrity metadata is not
 a complete transitive dependency lock. Serena MCP compatibility and the actual
