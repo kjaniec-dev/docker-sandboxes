@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 # Build dependencies only; each workload retains its own Node and Go runtimes.
-FROM node:24-trixie-slim@sha256:dba4ec110a0d6a2f5c030319586a231e634325e344b80577e25f9cbf303aa6f7 AS node
-FROM golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS go
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node
+FROM golang:1.27.5-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS go
 FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS tools
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl xz-utils unzip git python3 build-essential \
+    ca-certificates curl xz-utils unzip git python3 build-essential libatomic1 \
     fd-find fzf just shellcheck shfmt postgresql-client sqlite3 redis-tools tree \
     wget openssh-client git-lfs zip gh jq \
     libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 \
@@ -15,7 +15,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 COPY --from=go /usr/local/go /usr/local/go
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+ && test "$(node --version)" = v26.15.0 \
+ && npm --version \
+ && test "$(/usr/local/go/bin/go version | cut -d ' ' -f 3)" = go1.27.5
 ENV PATH=/usr/local/go/bin:$PATH \
     JAVA_HOME=/opt/sbx-dev/java \
     NPM_CONFIG_PREFIX=/opt/sbx-dev/npm \
@@ -63,15 +66,15 @@ RUN npm install -g pnpm@10.34.9 corepack@0.36.0 @playwright/cli@0.1.25 \
  && npm cache clean --force
 # Pin Go tools to known versions and use the selected base toolchain without auto-downloading another.
 RUN export GOBIN=/opt/sbx-dev/bin CGO_ENABLED=0 GOTOOLCHAIN=local \
- && go install golang.org/x/tools/gopls@v0.24.0 \
+ && go install golang.org/x/tools/gopls@v0.25.0 \
  && go clean -cache \
- && go install golang.org/x/tools/cmd/goimports@v0.52.0 \
+ && go install golang.org/x/tools/cmd/goimports@v0.54.0 \
  && go install honnef.co/go/tools/cmd/staticcheck@v0.8.2 \
  && go clean -cache \
- && go install golang.org/x/vuln/cmd/govulncheck@v1.9.0 \
+ && go install golang.org/x/vuln/cmd/govulncheck@v1.11.0 \
  && go install github.com/go-delve/delve/cmd/dlv@v1.27.2 \
  && go clean -cache \
- && go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0 \
+ && go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 \
  && go clean -cache -modcache
 RUN mkdir -p /opt/sbx-dev/node/bin /opt/sbx-dev/node/lib/node_modules \
  && cp /usr/local/bin/node /opt/sbx-dev/node/bin/node \
