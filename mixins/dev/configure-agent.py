@@ -48,7 +48,7 @@ def main():
     agent = os.environ.get("SBX_AGENT_KIND", "")
     home = Path.home()
     command = ["serena", "start-mcp-server", f"--context={'codex' if agent == 'codex' else 'ide-assistant'}",
-               "--project-from-cwd"]
+               "--project-from-cwd", "--agent-interface", "tools"]
     if agent == "codex":
         path = Path(os.environ.get("CODEX_HOME") or home / ".codex") / "config.toml"
         try:

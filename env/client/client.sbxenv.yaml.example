@@ -23,6 +23,7 @@ lifecycle:
             --host aiplatform.eu.rep.googleapis.com \
             --host europe-west1-aiplatform.googleapis.com \
             --env ANTHROPIC_AUTH_TOKEN \
+            --header Authorization \
             --command '/usr/bin/env CLOUDSDK_CONFIG=/Users/YOUR_USER/.config/gcloud /opt/homebrew/bin/gcloud auth application-default print-access-token' \
             --refresh 45m
           sbx policy deny network --sandbox "$SBX_SANDBOX_NAME" \

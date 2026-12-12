@@ -84,20 +84,20 @@ class ContextTests(unittest.TestCase):
 
     def test_native_context_kits_use_agent_global_instructions(self):
         for agent, relative in (("claude", ".claude/CLAUDE.md"), ("codex", ".codex/AGENTS.md"),
-                                ("opencode", ".config/opencode/AGENTS.md")):
+                                ("opencode", ".config/opencode/AGENTS.md"), ("antigravity", "AGENTS.md")):
             with self.subTest(agent=agent):
                 self.fixture(self.home / relative, "Read /usr/share/sandbox/kit/dev/dev-context.md\n")
                 smoke.check_context(agent, self.workspace, self.home)
 
     def test_ancestor_context_cannot_hide_missing_native_context(self):
         self.fixture(self.workspace.parent / "AGENTS.md", "Read /usr/share/sandbox/kit/dev/dev-context.md\n")
-        for agent in ("claude", "codex", "opencode"):
+        for agent in ("claude", "codex", "opencode", "antigravity"):
             with self.subTest(agent=agent), self.assertRaises(RuntimeError):
                 smoke.check_context(agent, self.workspace, self.home)
 
     def test_native_context_must_include_shared_dev_guidance(self):
         for agent, relative in (("claude", ".claude/CLAUDE.md"), ("codex", ".codex/AGENTS.md"),
-                                ("opencode", ".config/opencode/AGENTS.md")):
+                                ("opencode", ".config/opencode/AGENTS.md"), ("antigravity", "AGENTS.md")):
             with self.subTest(agent=agent):
                 self.fixture(self.home / relative, "Official agent context only\n")
                 with self.assertRaises(RuntimeError):
@@ -105,7 +105,7 @@ class ContextTests(unittest.TestCase):
 
     def test_remaining_kits_use_composed_ancestor_context(self):
         context = self.workspace.parent / "AGENTS.md"
-        for agent in ("antigravity", "junie", "copilot"):
+        for agent in ("junie", "copilot"):
             with self.subTest(agent=agent):
                 self.fixture(context, "Official agent context only\n")
                 with self.assertRaises(RuntimeError):

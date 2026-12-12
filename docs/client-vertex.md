@@ -87,8 +87,11 @@ ADC. A sandbox-scoped native custom secret substitutes a public placeholder in r
 only for the configured Vertex hosts. Claude runs with `CLAUDE_CODE_SKIP_VERTEX_AUTH=1` and sends
 `ANTHROPIC_AUTH_TOKEN` as `Authorization: Bearer <placeholder>`; it does not read ADC itself.
 Neither the ADC refresh token nor the real access token is supplied in the sandbox environment.
-The local command is `sbx secret set-custom`, not `sbx secret set custom`. Local substitution does
-not use the cloud-only `--header` and `--format` flags.
+The local command is `sbx secret set-custom`, not `sbx secret set custom`. SBX 0.55 supports
+explicit local `--header Authorization` binding; `--format` remains cloud-only. For an existing
+sandbox, inspect its scoped placeholder with `sbx secret ls --sandbox <name>` and update only
+its headers with `sbx secret set-custom --sandbox <name> --placeholder <placeholder> --header Authorization`.
+This preserves the existing source, value and approved hosts. Update the machine-local overlay too.
 
 Replace the old ADC-mount hook in the machine-local `client.sbxenv.yaml` with native secret
 registration. The following uses the verified Homebrew gcloud path; adjust the absolute executable
@@ -110,6 +113,7 @@ lifecycle:
             --host aiplatform.eu.rep.googleapis.com \
             --host europe-west1-aiplatform.googleapis.com \
             --env ANTHROPIC_AUTH_TOKEN \
+            --header Authorization \
             --command "/usr/bin/env CLOUDSDK_CONFIG='$HOME/.config/gcloud' /opt/homebrew/bin/gcloud auth application-default print-access-token" \
             --refresh 45m
           sbx policy deny network --sandbox "$SBX_SANDBOX_NAME" \

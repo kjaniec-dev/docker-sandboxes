@@ -6,6 +6,10 @@ description: Minimal workload identity for OpenCode composed with Docker's offic
 kind: workload
 version: "1.0.0"
 
+# Contract guaranteed by the pinned workload base; the companion recipe verifies
+# these features. glibc@2.17 is the supported minimum ABI, not a package downgrade.
+provides: [coreutils, jq, flock, "glibc@2.17"]
+
 capabilities:
   - type: com.docker.sandbox/sbx@1
 

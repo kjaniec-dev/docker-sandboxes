@@ -12,8 +12,9 @@ case "$profile:$agent" in
   personal:claude|personal:codex|personal:opencode|personal:antigravity|personal:junie|client:claude|client:copilot) ;;
   *) echo "usage: SBX_PROFILE=<personal|client> $0 <agent>" >&2; exit 2 ;;
 esac
-command -v sbx >/dev/null || { echo "smoke: SBX 0.54.0+ is required" >&2; exit 1; }
+command -v sbx >/dev/null || { echo "smoke: SBX 0.56.0+ is required" >&2; exit 1; }
 sbx version --json | python3 "$ROOT/bin/check-sbx-version.py"
+python3 "$ROOT/bin/check-kit-host-policy.py" "$agent"
 export SBX_KIT_BUILDER="${SBX_KIT_BUILDER-sandbox}"
 if [[ "$profile:$agent" == client:claude ]]; then
   : "${ANTHROPIC_VERTEX_PROJECT_ID:?Set ANTHROPIC_VERTEX_PROJECT_ID}"
@@ -22,6 +23,18 @@ fi
 case "${SBX_AUTO_PORTS-0}" in
   0|1) ;;
   *) echo "smoke: SBX_AUTO_PORTS must be 0 or 1" >&2; exit 2 ;;
+esac
+case "${SBX_DOTNET-0}" in
+  0|1) ;;
+  *) echo "smoke: SBX_DOTNET must be 0 or 1" >&2; exit 2 ;;
+esac
+case "${SBX_PERSISTENT_CACHE-0}" in
+  0|1) ;;
+  *) echo "smoke: SBX_PERSISTENT_CACHE must be 0 or 1" >&2; exit 2 ;;
+esac
+case "${SBX_SMOKE_DAEMON_LOGS-0}" in
+  0|1) ;;
+  *) echo "smoke: SBX_SMOKE_DAEMON_LOGS must be 0 or 1" >&2; exit 2 ;;
 esac
 repo="$(mktemp -d)"
 repo="$(cd "$repo" && pwd -P)"
@@ -32,6 +45,12 @@ files=("$ROOT/env/$profile/$agent.sbxenv.yaml" "$ROOT/env/common.sbxenv.yaml")
 if [[ "${SBX_AUTO_PORTS-0}" == 1 ]]; then
   files+=("$ROOT/env/features/auto-ports.sbxenv.yaml")
 fi
+if [[ "${SBX_PERSISTENT_CACHE-0}" == 1 ]]; then
+  files+=("$ROOT/env/features/persistent-cache.sbxenv.yaml")
+fi
+if [[ "${SBX_DOTNET-0}" == 1 ]]; then
+  files+=("$ROOT/env/features/dotnet.sbxenv.yaml")
+fi
 [[ ! -f "$config_root/$profile.sbxenv.yaml" ]] || files+=("$config_root/$profile.sbxenv.yaml")
 args=(--name "$name" --env-arg "workspace=$repo")
 if [[ "$profile:$agent" == client:claude ]]; then
@@ -41,6 +60,12 @@ owned=false
 cleanup() {
   local status=$? inventory
   trap - EXIT
+  # Host daemon logs may contain other projects or sensitive data. Opt in only.
+  if [[ "$status" != 0 && "${SBX_SMOKE_DAEMON_LOGS-0}" == 1 ]]; then
+    (umask 077; log_file="$(mktemp "$logs/daemon.XXXXXXXX")" || exit 1
+      sbx daemon logs --tail 200 >"$log_file" 2>&1 || true
+      echo "smoke: private daemon diagnostics: $log_file (review before sharing)" >&2) || true
+  fi
   if [[ "$owned" == unconfirmed ]]; then
     echo "smoke: sandbox removal not confirmed; retain $name and workspace $repo (logs: $logs)" >&2
     exit 1
@@ -57,6 +82,9 @@ cleanup() {
         exit 1
       fi
     fi
+  fi
+  if [[ "$owned" == true ]]; then
+    echo "smoke: SBX 0.56 retains kit volumes; review sbx volume ls --sandbox $name before deleting individual volumes" >&2
   fi
   rm -rf "$repo"
   exit "$status"
@@ -102,7 +130,7 @@ check() {
     check_args=(env exec -i "${args[@]}" --env "ANTHROPIC_AUTH_TOKEN=$vertex_placeholder" "${files[@]}" --)
   fi
   local status=0
-  sbx "${check_args[@]}" /opt/sbx-dev/serena/bin/python - "$agent" "$repo" "$stage" "$name" \
+  sbx "${check_args[@]}" /opt/sbx-dev/serena/bin/python - "$agent" "$repo" "${SBX_DOTNET-0}" "${SBX_PERSISTENT_CACHE-0}" "$stage" "$name" \
     < "$ROOT/tests/smoke-check.py" >"$logs/$stage-check.log" 2>&1 || status=$?
   [[ "$status" == 0 ]] || exec_failed "$stage" "infrastructure check" "$status"
   if [[ "${SBX_SMOKE_MODEL:-0}" == 1 ]]; then

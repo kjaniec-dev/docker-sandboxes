@@ -13,8 +13,8 @@ args:
 
 kits:
   - ../../workloads/claude-dev
-  # Official 2.1.329 resolved 2026-11-20.
-  - sbx/claude-mixin@sha256:d5415c98ea09007e5a38a4381b2c8081e6fa75d81468c920efcaa81599ee87a6
+  # Official 2.1.346, manifest and lifecycle declaration reviewed 2026-12-12.
+  - sbx/claude-mixin@sha256:576298802a54c09b9a83c1c501dac960d16ce3db2d1fbf4e083b4932e0e6ffe8
   - ../../mixins/vertex
 
 env:

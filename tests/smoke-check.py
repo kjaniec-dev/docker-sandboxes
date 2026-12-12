@@ -35,10 +35,13 @@ def check_lifecycle(stage, marker, token):
 
 def check_context(agent, workspace, home):
     native = {"claude": ".claude/CLAUDE.md", "codex": ".codex/AGENTS.md",
-              "opencode": ".config/opencode/AGENTS.md"}
+              "opencode": ".config/opencode/AGENTS.md",
+              "antigravity": "AGENTS.md"}
     guidance = [home / native[agent]] if agent in native else list(Path(workspace).parent.glob("*.md"))
-    check(any(path.is_file() and "/usr/share/sandbox/kit/dev/dev-context.md" in path.read_text()
-              for path in guidance), "Native common agent context missing")
+    matches = [path for path in guidance if path.is_file() and
+               "/usr/share/sandbox/kit/dev/dev-context.md" in path.read_text()]
+    check(matches, f"Native common agent context missing at {[str(path) for path in guidance]}")
+    print(f"smoke-check: native common agent context at {matches[0]}")
 
 
 def check_workspace_ignore(workspace):
@@ -129,11 +132,33 @@ def check_serena(command, workspace):
                     "clientInfo": {"name": "sbx-rewrite-smoke", "version": "1"}}, 1)
             request("notifications/initialized", {}, None)
             tools = request("tools/list", {}, 2)["tools"]
-            check(any(tool["name"] == "find_symbol" for tool in tools), "Serena symbol navigation unavailable")
+            names = sorted(tool["name"] for tool in tools)
+            check("find_symbol" in names, f"Serena symbol navigation unavailable; advertised tools: {names}")
             result = request("tools/call", {"name": "find_symbol", "arguments": {
                 "name_path_pattern": "smoke_symbol", "relative_path": "main.py"}}, 3)
-            check(not result.get("isError") and "smoke_symbol" in json.dumps(result),
-                  "Serena cannot find the mounted project's symbol: " + json.dumps(result)[:3000])
+            # The MCP response must contain the actual symbol record, not an
+            # error message which happens to repeat the search string.
+            check(not result.get("isError"), "Serena symbol lookup failed")
+            records = []
+            for item in result.get("content", []):
+                if item.get("type") == "text":
+                    try:
+                        data = json.loads(item["text"])
+                    except (KeyError, json.JSONDecodeError):
+                        continue
+                    if isinstance(data, list):
+                        records.extend(data)
+                    elif isinstance(data, dict):
+                        records.append(data)
+            # Serena 2.x can group results by relative file.
+            def contains_symbol(value):
+                if isinstance(value, dict):
+                    return (value.get("name_path") == "smoke_symbol" or
+                            value.get("name") == "smoke_symbol" or
+                            any(contains_symbol(v) for v in value.values()))
+                return isinstance(value, list) and any(contains_symbol(v) for v in value)
+            check(contains_symbol(records) or contains_symbol(result.get("structuredContent")),
+                  "Serena did not return the mounted project's symbol: " + json.dumps(result)[:3000])
             print("smoke-check: sandbox-local Serena symbol lookup passed")
         finally:
             server.terminate()
@@ -281,8 +306,53 @@ def check_gateway_merge_guard(path, key):
     print("smoke-check: installed official gateway hook rejects malformed MCP without data loss")
 
 
+def check_native_identity(workspace, sandbox):
+    check(os.environ.get("SANDBOX_NAME") == sandbox, "Native sandbox name mismatch")
+    check(bool(os.environ.get("SANDBOX_ID")), "Native sandbox ID missing")
+    check(bool(os.environ.get("IS_SANDBOX")), "Native IS_SANDBOX missing")
+    native_workspace = os.environ.get("WORKSPACE_DIR")
+    check(native_workspace and Path(native_workspace).resolve() == Path(workspace).resolve(),
+          "Native workspace path mismatch")
+    print("smoke-check: native SBX identity passed")
+
+
+def check_persistent_cache(stage, sandbox):
+    root = Path("/home/agent/.sbx-build-cache")
+    check(root.is_dir() and not root.is_symlink() and root.stat().st_uid == os.getuid(),
+          "Persistent cache must be a guest-owned directory")
+    for key, subdir in (("GOCACHE", "go-build"), ("GOMODCACHE", "go-mod"),
+                        ("NPM_CONFIG_CACHE", "npm"), ("UV_CACHE_DIR", "uv"), ("PIP_CACHE_DIR", "pip"),
+                        ("NUGET_PACKAGES", "nuget")):
+        check(os.environ.get(key) == str(root / subdir), f"Cache environment mismatch: {key}")
+    marker = root / ".sbx-smoke-marker"
+    if stage == "fresh":
+        check(not marker.exists() and not marker.is_symlink(), "Fresh cache unexpectedly contains marker")
+        marker.write_text(sandbox)
+    else:
+        check(marker.is_file() and not marker.is_symlink() and marker.read_text() == sandbox,
+              f"Persistent cache did not survive {stage}")
+    print(f"smoke-check: persistent cache {stage} passed")
+
+
+def check_dotnet(stage):
+    check(run(["dotnet", "--version"]).strip() == "10.0.405", "Expected .NET 10 SDK pin")
+    if stage != "fresh":
+        return
+    with tempfile.TemporaryDirectory(prefix="sbx-dotnet-smoke-") as tmp:
+        run(["dotnet", "new", "xunit", "--framework", "net10.0", "--no-restore", "--output", tmp])
+        run(["dotnet", "restore", "--source", "https://api.nuget.org/v3/index.json"], cwd=tmp)
+        run(["dotnet", "build", "--no-restore"], cwd=tmp)
+        run(["dotnet", "test", "--no-build", "--no-restore"], cwd=tmp)
+    print("smoke-check: .NET restore, build and test passed")
+
+
 def main():
-    agent, workspace, stage, sandbox = sys.argv[1:]
+    agent, workspace, dotnet_enabled, cache_enabled, stage, sandbox = sys.argv[1:]
+    check_native_identity(workspace, sandbox)
+    if cache_enabled == "1":
+        check_persistent_cache(stage, sandbox)
+    if dotnet_enabled == "1":
+        check_dotnet(stage)
     os.chdir(workspace)
     check_lifecycle(stage, Path.home() / ".sbx-smoke-lifecycle", sandbox)
     check_workspace_ignore(workspace)
@@ -296,15 +366,47 @@ def main():
         print("smoke-check: host-only Vertex authentication and placeholder passed")
     command_name = "agy" if agent == "antigravity" else agent
     for tool in (command_name, "git", "gh", "curl", "wget", "ssh", "rg", "fd", "jq", "yq", "fzf",
-                 "make", "just", "shellcheck", "shfmt", "docker", "node", "npm", "corepack", "pnpm",
+                 "make", "just", "shellcheck", "shfmt", "docker", "node", "npm", "corepack", "pnpm", "bun", "bunx",
                  "python3", "uv", "uvx", "go", "gopls", "goimports", "golangci-lint", "staticcheck", "govulncheck",
                  "dlv", "playwright-cli", "psql", "sqlite3", "redis-cli", "java", "javac", "mvn", "gradle", "serena"):
         check(shutil.which(tool), f"Missing tool: {tool}")
-    for argv in (("node", "--version"), ("python3", "--version"), ("uv", "--version"),
+    # Report loader failures for Node without printing environment or secrets.
+    for node_command in ("/opt/sbx-dev/bin/node26", "node", "npm"):
+        result = subprocess.run([node_command, "--version"], text=True, capture_output=True, timeout=30)
+        resolved = shutil.which(node_command)
+        print(f"smoke-check: {node_command} ({resolved} -> {Path(resolved).resolve() if resolved else None}): "
+              f"exit={result.returncode}, version={result.stdout.strip()!r}", flush=True)
+        check(result.returncode == 0, f"{node_command} failed: {result.stderr.strip()[:1000]}")
+    for argv in (("python3", "--version"), ("uv", "--version"),
                  ("uvx", "--version"), ("go", "version"),
                  ("mvn", "--version"), ("gradle", "--version"), ("docker", "compose", "version"),
                  (command_name, "--help")):
         run(argv)
+    # Explicit project toolchains coexist with vendor runtimes.
+    check(run(["node26", "--version"]).strip() == "v26.15.0", "Node 26 pin mismatch")
+    run(["npm26", "--version"])
+    check(run(["bun", "--version"]).strip() == "1.4.5", "Bun pin mismatch")
+    run(["bun", "-e", "if (1 + 1 !== 2) process.exit(1)"])
+    with tempfile.TemporaryDirectory(prefix="sbx-pnpm-smoke-") as tmp:
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0", "pnpm pin mismatch")
+        (Path(tmp) / "package.json").write_text(json.dumps({"name": "sbx-pnpm-check", "version": "1.0.0", "private": True}))
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
+              "Expected installed pnpm version")
+        run(["pnpm12", "install", "--offline", "--ignore-scripts"], cwd=tmp)
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
+              "pnpm version changed after install")
+    # Official workloads may put their own Corepack ahead of the shared mixin.
+    # Check the exact exported project tool, not the vendor's PATH selection.
+    shared_corepack = "/opt/sbx-dev/bin/corepack"
+    corepack_version = run([shared_corepack, "--version"]).strip()
+    print(f"smoke-check: shared Corepack {corepack_version}; PATH corepack={shutil.which('corepack')}")
+    check(corepack_version == "0.37.0",
+          f"Corepack pin mismatch at {shared_corepack}: expected 0.37.0, got {corepack_version!r}")
+    check(run(["go127", "version"]).split()[2] == "go1.27.5", "Go pin mismatch")
+    check(run(["python3.15", "--version"]).strip() == "Python 3.15.3", "Python 3.15 pin mismatch")
+    run(["python3.15", "-c", "import ssl, sqlite3, venv"])
+    check(run(["/opt/sbx-dev/serena/bin/python", "--version"]).strip() == "Python 3.14.11",
+          "Serena requires the pinned active-support Python 3.14.11")
     # Exercise the workload's distro rg, including on 16 KiB ARM64 kernels.
     run(["getconf", "PAGE_SIZE"])
     check(shutil.which("rg") == "/usr/bin/rg",
@@ -363,6 +465,7 @@ if(await page.textContent('h1') !== 'SBX Chromium') throw Error('Browser DOM che
     command = server["command"]
     command = command if isinstance(command, list) else [command, *server["args"]]
     check(command[0] == "serena", "Serena must run as sandbox-local stdio")
+    check(command[-2:] == ["--agent-interface", "tools"], "Serena must expose the configured MCP tools interface")
     for name in ("using-superpowers", "caveman", "playwright-cli"):
         matches = list((home / skills).glob(f"**/{name}/SKILL.md"))
         check(matches, f"Native shared skill missing: {name}")

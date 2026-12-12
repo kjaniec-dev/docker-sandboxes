@@ -1,0 +1,22 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+displayName: Project-local persistent build cache
+kind: mixin
+version: "1.0.0"
+description: Opt-in guest block storage for build caches; no host mounts or network grants.
+capabilities:
+  - type: com.docker.sandbox/volume@1
+    config:
+      path: /home/agent/.sbx-build-cache
+      size: 8g
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: |
+            set -eu
+            test -d /home/agent/.sbx-build-cache
+            test ! -L /home/agent/.sbx-build-cache
+            chown agent:agent /home/agent/.sbx-build-cache
+            chmod 0700 /home/agent/.sbx-build-cache
+          user: "0"
+          description: Prepare the mounted cache root without traversing retained files
