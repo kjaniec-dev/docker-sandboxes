@@ -173,9 +173,15 @@ def check_junie_gateway():
     """Exercise Junie's actual JVM MCP transport, without making a model request."""
     # Probe JVM inheritance, rather than a version/current launcher pathname. This
     # covers a freshly installed or updated runtime without rewriting vendor files.
-    result = subprocess.run(["java", "-XshowSettings:properties", "-version"],
+    result = subprocess.run(["/opt/sbx-junie-trust/runtime/bin/java", "-XshowSettings:properties", "-version"],
                             check=True, text=True, capture_output=True, timeout=30)
     properties = dict(re.findall(r"^\s+([\w.]+) = (.*)$", result.stderr, re.MULTILINE))
+    truststore = "/opt/sbx-dev/java/lib/security/cacerts"
+    check(properties.get("javax.net.ssl.trustStore") == truststore and Path(truststore).is_file(),
+          "Junie's dedicated truststore is missing or not selected")
+    if Path("/usr/local/share/ca-certificates/proxy-ca.crt").is_file():
+        run(["/opt/sbx-junie-trust/runtime/bin/keytool", "-list", "-alias", "sbx-proxy",
+             "-keystore", truststore, "-storepass", "changeit"])
     http = os.environ.get("HTTP_PROXY") or os.environ.get("http_proxy")
     for scheme, address in (("http", http), ("https", os.environ.get("HTTPS_PROXY")
                             or os.environ.get("https_proxy") or http)):
@@ -334,6 +340,35 @@ def check_persistent_cache(stage, sandbox):
     print(f"smoke-check: persistent cache {stage} passed")
 
 
+def check_java(enabled, stage):
+    root = Path("/opt/sbx-java")
+    for old in ("/opt/sbx-dev/java/bin/javac", "/opt/sbx-dev/maven", "/opt/sbx-dev/gradle-9.9.4"):
+        check(not Path(old).exists(), f"Legacy shared project Java artifact remains: {old}")
+    if not enabled:
+        check(not root.exists(), "Optional project Java present without SBX_JAVA=1")
+        print("smoke-check: no shared project Java SDK (vendor runtimes allowed)")
+        return
+    check(os.environ.get("JAVA_HOME") == str(root / "jdk"), "Wrong project JAVA_HOME")
+    for tool in ("java", "javac", "jar", "keytool", "mvn", "gradle"):
+        resolved = shutil.which(tool)
+        check(resolved and Path(resolved).resolve() == (root / "bin" / tool).resolve(),
+              f"Wrong project Java executable: {tool} ({resolved})")
+    check(re.match(r"(?:openjdk|java) 25(?:[. ]|$)", run(["java", "--version"])), "Java 25 required")
+    check(re.match(r"javac 25(?:[. ]|$)", run(["javac", "--version"])), "javac 25 required")
+    check("3.10.3" in run(["mvn", "--version"]), "Maven pin mismatch")
+    check("Gradle 9.9.4" in run(["gradle", "--version"]), "Gradle pin mismatch")
+    if Path("/usr/local/share/ca-certificates/proxy-ca.crt").is_file():
+        run(["keytool", "-list", "-alias", "sbx-proxy", "-keystore",
+             str(root / "jdk/lib/security/cacerts"), "-storepass", "changeit"])
+    if stage == "fresh":
+        with tempfile.TemporaryDirectory(prefix="sbx-java-smoke-") as tmp:
+            (Path(tmp) / "Smoke.java").write_text(
+                "class Smoke { public static void main(String[] args) { System.out.println(42); } }")
+            run(["javac", "Smoke.java"], cwd=tmp)
+            check(run(["java", "-cp", tmp, "Smoke"], cwd=tmp).strip() == "42", "Java compile/run failed")
+    print("smoke-check: optional Java SDK, Maven, Gradle and proxy CA passed")
+
+
 def check_dotnet(stage):
     check(run(["dotnet", "--version"]).strip() == "10.0.405", "Expected .NET 10 SDK pin")
     if stage != "fresh":
@@ -347,8 +382,9 @@ def check_dotnet(stage):
 
 
 def main():
-    agent, workspace, dotnet_enabled, cache_enabled, stage, sandbox = sys.argv[1:]
+    agent, workspace, java_enabled, dotnet_enabled, cache_enabled, stage, sandbox = sys.argv[1:]
     check_native_identity(workspace, sandbox)
+    check_java(java_enabled == "1", stage)
     if cache_enabled == "1":
         check_persistent_cache(stage, sandbox)
     if dotnet_enabled == "1":
@@ -368,7 +404,7 @@ def main():
     for tool in (command_name, "git", "gh", "curl", "wget", "ssh", "rg", "fd", "jq", "yq", "fzf",
                  "make", "just", "shellcheck", "shfmt", "docker", "node", "npm", "corepack", "pnpm", "bun", "bunx",
                  "python3", "uv", "uvx", "go", "gopls", "goimports", "golangci-lint", "staticcheck", "govulncheck",
-                 "dlv", "playwright-cli", "psql", "sqlite3", "redis-cli", "java", "javac", "mvn", "gradle", "serena"):
+                 "dlv", "playwright-cli", "psql", "sqlite3", "redis-cli", "serena"):
         check(shutil.which(tool), f"Missing tool: {tool}")
     # Report loader failures for Node without printing environment or secrets.
     for node_command in ("/opt/sbx-dev/bin/node26", "node", "npm"):
@@ -379,7 +415,7 @@ def main():
         check(result.returncode == 0, f"{node_command} failed: {result.stderr.strip()[:1000]}")
     for argv in (("python3", "--version"), ("uv", "--version"),
                  ("uvx", "--version"), ("go", "version"),
-                 ("mvn", "--version"), ("gradle", "--version"), ("docker", "compose", "version"),
+                 ("docker", "compose", "version"),
                  (command_name, "--help")):
         run(argv)
     # Explicit project toolchains coexist with vendor runtimes.
@@ -415,8 +451,6 @@ def main():
           "Shared mixin must not duplicate workload ripgrep")
     run(["rg", "--version"])
     run(["rg", "--files"])
-    check(re.match(r"(?:openjdk|java) 25(?:[. ]|$)", run(["java", "--version"])), "Java 25 required")
-    check(re.match(r"javac 25(?:[. ]|$)", run(["javac", "--version"])), "javac 25 required")
     browser = '/opt/sbx-dev/npm/lib/node_modules/@playwright/cli/node_modules/playwright'
     run(["node", "-e", """
 const {chromium} = require(process.argv[1]);

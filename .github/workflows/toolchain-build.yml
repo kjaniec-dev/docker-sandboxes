@@ -5,6 +5,8 @@ on:
     paths:
       - 'mixins/dev/**'
       - 'mixins/dotnet/**'
+      - 'mixins/java/**'
+      - 'mixins/junie-trust/**'
       - 'workloads/opencode-dev/**'
       - '.github/workflows/toolchain-build.yml'
   workflow_dispatch:
@@ -33,6 +35,17 @@ jobs:
           docker build --platform linux/${{ matrix.arch }} \
             -f workloads/opencode-dev/opencode-dev.dockerfile \
             -t sbx-opencode-base-check workloads/opencode-dev
+      - name: Build and verify optional Java SDK and Junie trust support
+        run: |
+          docker build --platform linux/${{ matrix.arch }} --target sdk \
+            -f mixins/java/java.dockerfile -t sbx-java-check mixins/java
+          docker build --platform linux/${{ matrix.arch }} --target trust \
+            -f mixins/junie-trust/junie-trust.dockerfile -t sbx-junie-trust-check mixins/junie-trust
+          docker run --rm --network none --entrypoint sh sbx-junie-trust-check -eu -c '
+            /opt/sbx-junie-trust/runtime/bin/java --version
+            /opt/sbx-junie-trust/runtime/bin/keytool -list -keystore /opt/sbx-dev/java/lib/security/cacerts -storepass changeit >/dev/null
+            test ! -e /opt/sbx-junie-trust/runtime/bin/javac
+          '
       - name: Build and verify optional .NET SDK
         run: |
           docker build --platform linux/${{ matrix.arch }} --target sdk \
@@ -42,6 +55,16 @@ jobs:
         run: |
           docker build --platform linux/${{ matrix.arch }} --target tools \
             -f mixins/dev/dev.dockerfile -t sbx-dev-check mixins/dev
+      - name: Verify no project Java in base development toolchain
+        run: |
+          docker run --rm --network none --entrypoint sh sbx-dev-check -eu -c '
+            test ! -e /opt/sbx-dev/java
+            test ! -e /opt/sbx-dev/maven
+            test ! -e /opt/sbx-dev/gradle-9.9.4
+            test ! -e /opt/sbx-java
+            test ! -e /opt/sbx-junie-trust
+            test -z "${JAVA_HOME:-}"
+          '
       - name: Verify current JavaScript toolchain
         run: |
           docker run --rm --network none --entrypoint sh sbx-dev-check -eu -c '

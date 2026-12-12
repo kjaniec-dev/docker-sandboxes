@@ -27,8 +27,8 @@ its files; they do not update application-specific CA bundles.
 
 ## Application-specific trust stores
 
-Audit the actual runtime used by each agent and tool, including the shared JDK under
-`/opt/sbx-dev/java`, Node.js/Bun, Python environments and certifi, and uv. Updating Ubuntu's
+Audit the actual runtime used by each agent and tool, including the optional project JDK under
+`/opt/sbx-java/jdk` and Junie's dedicated truststore at `/opt/sbx-dev/java/lib/security/cacerts`, Node.js/Bun, Python environments and certifi, and uv. Updating Ubuntu's
 `ca-certificates` alone is not proof that these independent trust stores reject the affected
 chains. Use patched releases from their maintainers, rebuild affected tools where necessary,
 and verify distrust separately from ordinary successful HTTPS or model requests.

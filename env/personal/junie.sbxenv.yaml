@@ -8,11 +8,13 @@ kits:
   # Official sbx workload 26.9.21, latest manifest audited 2026-12-12; owner accepted rebuild provenance limitation.
   - docker.io/sbx/junie@sha256:7acceebd4bed921d5767432664cda81d060c5433311c8edb6263e1b9555bfba3
   - source: ../../workloads/junie-dev
+  - source: ../../mixins/junie-trust
 
 env:
   SBX_AGENT_KIND: junie
   # Junie's JVM ignores HTTP_PROXY; SBX's local proxy endpoint is stable.
   # Native environment inheritance also covers Junie installation and self-updates.
+  # The private trust kit preserves this path without exposing a project JDK.
   JAVA_TOOL_OPTIONS: >-
     -Djavax.net.ssl.trustStore=/opt/sbx-dev/java/lib/security/cacerts
     -Dhttp.proxyHost=gateway.docker.internal -Dhttp.proxyPort=3128
