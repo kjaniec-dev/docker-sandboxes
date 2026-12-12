@@ -335,6 +335,15 @@ def main():
                  ("mvn", "--version"), ("gradle", "--version"), ("docker", "compose", "version"),
                  (command_name, "--help")):
         run(argv)
+    # Explicit project toolchains coexist with vendor runtimes.
+    check(run(["node26", "--version"]).strip() == "v26.15.0", "Node 26 pin mismatch")
+    run(["npm26", "--version"])
+    check(run(["go127", "version"]).split()[2] == "go1.27.5", "Go pin mismatch")
+    check(run(["javac27", "--version"]).strip() == "javac 27.0.1.1", "JDK 27 pin mismatch")
+    check(run(["python3.15", "--version"]).strip() == "Python 3.15.3", "Python 3.15 pin mismatch")
+    run(["python3.15", "-c", "import ssl, sqlite3, venv"])
+    run(["/opt/sbx-dev/serena/bin/python", "-c",
+         "import sys; assert sys.version_info[:2] == (3, 13)"])
     # Exercise the workload's distro rg, including on 16 KiB ARM64 kernels.
     run(["getconf", "PAGE_SIZE"])
     check(shutil.which("rg") == "/usr/bin/rg",
