@@ -36,14 +36,18 @@ jobs:
         run: |
           docker build --platform linux/${{ matrix.arch }} --target tools \
             -f mixins/dev/dev.dockerfile -t sbx-dev-check mixins/dev
-      - name: Verify pinned pnpm runs without downgrading
+      - name: Verify current JavaScript toolchain
         run: |
           docker run --rm --network none --entrypoint sh sbx-dev-check -eu -c '
             cd /tmp
+            test "$(/opt/sbx-dev/bin/node26 --version)" = v26.15.0
+            /opt/sbx-dev/bin/npm26 --version
+            test "$(/opt/sbx-dev/bin/bun --version)" = 1.4.5
+            /opt/sbx-dev/bin/bun -e "if (1 + 1 !== 2) process.exit(1)"
             test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
             mkdir -p /tmp/sbx-pnpm-check
             cd /tmp/sbx-pnpm-check
-            printf "%s\n" "{\"name\":\"sbx-pnpm-check\",\"packageManager\":\"pnpm@10.34.9\"}" > package.json
+            printf "%s\n" "{\"name\":\"sbx-pnpm-check\",\"packageManager\":\"pnpm@12.29.0\"}" > package.json
             test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
             /opt/sbx-dev/bin/pnpm install --offline --ignore-scripts
             test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
