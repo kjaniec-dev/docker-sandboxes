@@ -5,6 +5,7 @@ on:
     paths:
       - 'mixins/dev/**'
       - 'mixins/dotnet/**'
+      - 'workloads/opencode-dev/**'
       - '.github/workflows/toolchain-build.yml'
   workflow_dispatch:
 
@@ -27,6 +28,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      - name: Verify OpenCode workload base provides required tools
+        run: |
+          docker build --platform linux/${{ matrix.arch }} \
+            -f workloads/opencode-dev/opencode-dev.dockerfile \
+            -t sbx-opencode-base-check workloads/opencode-dev
       - name: Build and verify optional .NET SDK
         run: |
           docker build --platform linux/${{ matrix.arch }} --target sdk \
