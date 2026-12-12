@@ -1,0 +1,28 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+displayName: Java 25 LTS development
+kind: mixin
+version: "1.0.0"
+description: Optional pinned Java 25 JDK, Maven and Gradle with public build repository HTTPS.
+dockerfile: ./java.dockerfile
+capabilities:
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - repo1.maven.org:443
+          - repo.maven.apache.org:443
+          - plugins.gradle.org:443
+          - services.gradle.org:443
+          - downloads.gradle.org:443
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: |
+            set -eu
+            if [ -f /usr/local/share/ca-certificates/proxy-ca.crt ]; then
+              /opt/sbx-java/jdk/bin/keytool -list -alias sbx-proxy -keystore /opt/sbx-java/jdk/lib/security/cacerts -storepass changeit >/dev/null 2>&1 ||
+              /opt/sbx-java/jdk/bin/keytool -importcert -noprompt -alias sbx-proxy -file /usr/local/share/ca-certificates/proxy-ca.crt -keystore /opt/sbx-java/jdk/lib/security/cacerts -storepass changeit
+            fi
+          user: "0"
+          description: Import SBX proxy CA into the optional development JDK
