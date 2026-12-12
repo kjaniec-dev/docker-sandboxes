@@ -155,11 +155,10 @@ The owner requires the latest LTS line where available, otherwise the latest sta
 Additional tools: pnpm 12.29.0, Bun 1.4.5 (official npm distribution), Corepack 0.37.0, Playwright CLI 0.1.26,
 Serena 2.1.0 (Python 3.14.11), gopls 0.25.0, goimports 0.54.0, staticcheck
 0.8.2, govulncheck 1.11.0, delve 1.27.2 and golangci-lint 2.16.0.
-The shared pnpm wrapper uses pnpm_config_pm_on_fail=ignore to keep the pinned
-pnpm 12.29.0 even in projects declaring an older packageManager. Projects must
-adapt to this toolchain; no automatic downgrade or compatibility guarantee.
-Existing project pins and lockfiles are migrated separately. Corepack remains
-available for explicit use. The hosted check runs offline with networking disabled, using a current pnpm 12 fixture. It does not test legacy projects. Bun and bunx are exported in the shared toolchain. npm comes from the pinned Node image, not a separate installation.
+Use the pinned current toolchain only. pnpm uses its native pmOnFail=error policy.
+Projects must adapt; no legacy compatibility shims or old-version acceptance tests.
+CI uses a pnpm 12.29.0 fixture with networking disabled. Bun and bunx are exported
+in the shared toolchain. npm comes from the Node image, not a separate installation.
 Vendor agent runtimes remain untouched. Registry integrity metadata is not
 a complete transitive dependency lock. Serena MCP compatibility and the actual
 toolchain build still require verification.
