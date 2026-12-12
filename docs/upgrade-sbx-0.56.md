@@ -138,11 +138,13 @@ OpenCode's only capability change is Connection: close in its native gateway
 configuration; no new credential destination or host mount. All other refreshed
 kit capabilities are unchanged relative to the 11 December candidates.
 
-Junie 26.9.21 remains on the existing digest: two newer same-tag manifests were
-observed (84805b2d and 7acceebd). The registry manifests differ, and the earlier
-two indexes have different child digests and no returned OCI referrers. This is
-not proof of a malicious rebuild or proof of its provenance. Retain the old pin
-until a trusted publisher record or independently verified provenance is available.
+Junie 26.9.21 now pins the latest audited official manifest (7acceebd).
+The [December 12 registry audit](https://github.com/kjaniec-dev/docker-sandboxes/actions/runs/49014487680)
+verified the manifest digest and identical kit declarations. Two same-tag
+rebuilds were observed (84805b2d and 7acceebd), with different child digests
+and no returned OCI referrers. The owner accepted this provenance limitation
+on December 12, 2026. This is not independent publisher signature verification
+or proof of unchanged runtime behavior. Native authenticated smoke remains required.
 
 The same audit verified Temurin 25.0.5.1+2 for Linux arm64/amd64, Maven 3.10.3
 against the publisher SHA512, and Gradle 9.9.4 against the publisher SHA256.
