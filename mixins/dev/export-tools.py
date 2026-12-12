@@ -69,7 +69,7 @@ def main():
         # pnpm 12 may be a native executable; do not pass it to node.
         # Disable pnpm's automatic packageManager version switching: use our pin.
         wrapper = root / "bin" / name
-        policy = 'export pnpm_config_pm_on_fail=error\n' if name == "pnpm" else ''
+        policy = 'export pnpm_config_pm_on_fail=ignore\n' if name == "pnpm" else ''
         wrapper.write_text('#!/bin/sh\nexport PATH=/opt/sbx-dev/node/bin:$PATH\n' + policy +
                            'export LD_LIBRARY_PATH=/opt/sbx-dev/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\n'
                            'exec "' + str(target) + '" "$@"\n')
