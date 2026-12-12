@@ -13,7 +13,7 @@ Use the same development workflow regardless of the active coding agent:
   - Project setup: `activate_project` for the active project or worktree, and run onboarding if `check_onboarding_performed` reports it has not been done.
 - Never store secrets or credentials in Serena memories.
 - Use **Playwright CLI** for browser, UI and accessibility validation when a runnable frontend exists.
-- Prefer project-local package-manager, formatter, linter, build and test versions over globally installed convenience tools.
+- Use the shared pinned pnpm version. If a project declares a different pnpm version, report the mismatch; do not silently downgrade or rewrite its lockfile without owner authorization. Use project-local formatter, linter, build and test versions where appropriate.
 - Run the project-relevant tests, linting and formatting before reporting completion.
 
 ### Git and worktrees
