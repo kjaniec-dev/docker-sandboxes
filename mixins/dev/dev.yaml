@@ -83,10 +83,10 @@ capabilities:
               ln -sfn /opt/sbx-dev/bin/uvx /usr/local/bin/uvx
             fi
             if ! command -v node >/dev/null 2>&1; then
-              ln -sfn /opt/sbx-dev/node/bin/node /usr/local/bin/node
+              ln -sfn /opt/sbx-dev/bin/node26 /usr/local/bin/node
             fi
             if ! command -v npm >/dev/null 2>&1; then
-              ln -sfn /opt/sbx-dev/node/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
+              ln -sfn /opt/sbx-dev/bin/npm26 /usr/local/bin/npm
             fi
             if ! command -v go >/dev/null 2>&1; then
               ln -sfn /opt/sbx-dev/go/bin/go /usr/local/bin/go
