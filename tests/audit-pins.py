@@ -309,7 +309,8 @@ def audit_junie_rebuild():
 
 def audit_dotnet():
     metadata = get_json("https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json")
-    version = metadata["latest-sdk"]
+    dockerfile = (ROOT / "mixins/dotnet/dotnet.dockerfile").read_text()
+    version = "10.0.405"
     sdk = next(sdk for release in metadata["releases"]
                for sdk in release.get("sdks", []) if sdk["version"] == version)
     for arch in ("arm64", "x64"):
@@ -320,9 +321,12 @@ def audit_dotnet():
             raise RuntimeError("invalid Microsoft release SHA512")
         if hash_asset(artifact["url"], "sha512") != expected:
             raise RuntimeError(f".NET SDK SHA512 mismatch: {arch}")
+        actual = hash_asset(artifact["url"])
+        if f"sha={actual}" not in dockerfile or f"/Sdk/{version}/" not in dockerfile:
+            raise RuntimeError(f".NET SDK pin mismatch: {arch}")
         print(json.dumps({"kind": "dotnet", "version": version, "arch": arch,
-                          "url": artifact["url"], "sha512": expected,
-                          "sha256": hash_asset(artifact["url"])}), flush=True)
+                          "latest": metadata["latest-sdk"], "url": artifact["url"],
+                          "sha512": expected, "sha256": actual}), flush=True)
 
 
 def audit_package_versions():
