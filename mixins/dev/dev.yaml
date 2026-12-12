@@ -47,13 +47,6 @@ capabilities:
           - files.pythonhosted.org:443
           - astral.sh:443
 
-          # Maven / Gradle.
-          - repo1.maven.org:443
-          - repo.maven.apache.org:443
-          - plugins.gradle.org:443
-          - services.gradle.org:443
-          - downloads.gradle.org:443
-
           # Browser automation downloads and common package mirrors.
           - cdn.playwright.dev:443
           - playwright.download.prss.microsoft.com:443
@@ -94,15 +87,9 @@ capabilities:
             if ! command -v python3 >/dev/null 2>&1; then
               ln -sfn /opt/sbx-dev/serena/bin/python /usr/local/bin/python3
             fi
-            if [ -f /usr/local/share/ca-certificates/proxy-ca.crt ]; then
-              for jdk in /opt/sbx-dev/java; do
-                "$jdk/bin/keytool" -list -alias sbx-proxy -keystore "$jdk/lib/security/cacerts" -storepass changeit >/dev/null 2>&1 ||
-                "$jdk/bin/keytool" -importcert -noprompt -alias sbx-proxy -file /usr/local/share/ca-certificates/proxy-ca.crt -keystore "$jdk/lib/security/cacerts" -storepass changeit || exit 1
-              done
-            fi
           user: "0"
           env: [SBX_AGENT_KIND]
-          description: Reconcile tool, config ownership and Java CA workarounds
+          description: Reconcile tool and config ownership workarounds
         - command: /opt/sbx-dev/serena/bin/python /opt/sbx-dev/configure-agent.py
           user: agent
           env: [SBX_AGENT_KIND, MCP_GATEWAY_URL, MCP_SENTINEL_TOKEN_NAME, CODEX_HOME, WORKSPACE_DIR]
