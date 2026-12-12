@@ -81,6 +81,20 @@ def audit_kits():
         raise RuntimeError("expected six audited kit repositories")
     for repo, digests in sorted(pins.items()):
         old = [manifest(repo, digest, descriptor=True)[1] for digest in sorted(digests)]
+        if repo == "sbx/opencode-mixin":
+            # Validate the exact pinned requirement set against our local workload
+            # contract. A changed requirement needs review, not a fabricated provider.
+            expected = {"coreutils", "jq", "flock", "glibc >= 2.17"}
+            local = (ROOT / "workloads/opencode-dev/opencode-dev.yaml").read_text()
+            if 'provides: [coreutils, jq, flock, "glibc@2.17"]' not in local:
+                raise RuntimeError("OpenCode workload provider declaration is missing")
+            for value in old:
+                required = {item.removeprefix("com.docker.kit/") for item in value.get("requires", [])}
+                if required != expected:
+                    raise RuntimeError(f"OpenCode dependency contract changed: {sorted(required)}")
+            print(json.dumps({"kind": "opencode-contract", "requires": sorted(expected),
+                              "declared_providers": ["coreutils", "jq", "flock", "glibc@2.17"],
+                              "runtime_verification": "workload Dockerfile build and native smoke"}), flush=True)
         page = get_json(f"https://hub.docker.com/v2/repositories/{repo}/tags?page_size=100")
         tags = [row["name"] for row in page["results"] if version_key(row["name"])]
         if not tags:
@@ -101,6 +115,8 @@ def audit_kits():
             "kind": "kit", "repository": repo, "verified_pins": sorted(digests),
             "candidate_tag": candidate, "candidate_digest": current,
             "candidate_in_pins": current in digests,
+            "pinned_requires": [item.get("requires", []) for item in old],
+            "candidate_requires": desc.get("requires", []),
             "scope": "highest numeric stable candidate on first Docker Hub tag page",
             "more_tag_pages": bool(page.get("next")),
             "capability_review": "IDENTICAL_DECLARATION" if same else "CHANGED_REVIEW_REQUIRED",
