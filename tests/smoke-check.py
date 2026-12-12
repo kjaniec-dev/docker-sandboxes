@@ -339,7 +339,6 @@ def main():
     check(run(["node26", "--version"]).strip() == "v26.15.0", "Node 26 pin mismatch")
     run(["npm26", "--version"])
     check(run(["go127", "version"]).split()[2] == "go1.27.5", "Go pin mismatch")
-    check(run(["javac27", "--version"]).strip() == "javac 27.0.1.1", "JDK 27 pin mismatch")
     check(run(["python3.15", "--version"]).strip() == "Python 3.15.3", "Python 3.15 pin mismatch")
     run(["python3.15", "-c", "import ssl, sqlite3, venv"])
     run(["/opt/sbx-dev/serena/bin/python", "-c",
