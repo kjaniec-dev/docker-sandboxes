@@ -62,7 +62,7 @@ def main():
     npm = root / "bin/npm26"
     npm.write_text('#!/bin/sh\nexec /opt/sbx-dev/bin/node26 /opt/sbx-dev/node/lib/node_modules/npm/bin/npm-cli.js "$@"\n')
     npm.chmod(0o755)
-    for name in ("pnpm", "corepack", "playwright-cli"):
+    for name in ("pnpm", "corepack", "playwright-cli", "bun", "bunx"):
         target = root / "npm/bin" / name
         if not target.resolve(strict=True).is_relative_to(root / "npm"):
             raise RuntimeError(f"Unexpected npm CLI target: {name}")
