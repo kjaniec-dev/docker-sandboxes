@@ -331,7 +331,7 @@ def audit_dotnet():
 
 def audit_package_versions():
     dockerfile = (ROOT / "mixins/dev/dev.dockerfile").read_text()
-    for package, version in re.findall(r"(pnpm|corepack|@playwright/cli)@([\d.]+)", dockerfile):
+    for package, version in re.findall(r"(pnpm|corepack|@playwright/cli|bun)@([\d.]+)", dockerfile):
         meta = get_json("https://registry.npmjs.org/" + quote(package, safe=""))
         latest = meta["dist-tags"]["latest"]
         entry = meta["versions"][version]
