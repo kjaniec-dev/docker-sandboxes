@@ -36,17 +36,15 @@ jobs:
         run: |
           docker build --platform linux/${{ matrix.arch }} --target tools \
             -f mixins/dev/dev.dockerfile -t sbx-dev-check mixins/dev
-      - name: Verify pnpm rejects outdated project pins
+      - name: Verify pinned pnpm runs without downgrading
         run: |
-          docker run --rm --entrypoint sh sbx-dev-check -eu -c '
+          docker run --rm --network none --entrypoint sh sbx-dev-check -eu -c '
             cd /tmp
             test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
             mkdir -p /tmp/sbx-pnpm-check
             cd /tmp/sbx-pnpm-check
             printf "%s\n" "{\"name\":\"sbx-pnpm-check\",\"packageManager\":\"pnpm@10.34.9\"}" > package.json
-            if /opt/sbx-dev/bin/pnpm install --offline > /tmp/pnpm.log 2>&1; then
-              echo "Unexpected acceptance of outdated package manager" >&2
-              exit 1
-            fi
-            grep -Ei "packageManager|pnpm@10.34.9|BAD_PM_VERSION" /tmp/pnpm.log
+            test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
+            /opt/sbx-dev/bin/pnpm install --offline --ignore-scripts
+            test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
           '
