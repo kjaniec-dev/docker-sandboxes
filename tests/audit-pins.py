@@ -81,6 +81,14 @@ def audit_kits():
         raise RuntimeError("expected six audited kit repositories")
     for repo, digests in sorted(pins.items()):
         old = [manifest(repo, digest, descriptor=True)[1] for digest in sorted(digests)]
+        if repo == "sbx/antigravity":
+            for value in old:
+                profiles = [entry.get("config", {}) for entry in value.get("capabilities", [])
+                            if entry.get("type") == "com.docker.sandbox/agent-context@1"]
+                if len(profiles) != 1 or (profiles[0].get("directory"), profiles[0].get("filename")) != ("/home/agent", "AGENTS.md"):
+                    raise RuntimeError("Antigravity native context profile changed; review smoke destination")
+            print(json.dumps({"kind": "antigravity-context-contract",
+                              "profile": "/home/agent/AGENTS.md", "capability": "agent-context@1"}), flush=True)
         if repo == "sbx/opencode-mixin":
             # Validate the exact pinned requirement set against our local workload
             # contract. A changed requirement needs review, not a fabricated provider.
