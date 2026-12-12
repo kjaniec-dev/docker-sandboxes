@@ -107,6 +107,27 @@ def audit_kits():
         }), flush=True)
 
 
+def audit_toolchain_candidates():
+    # Resolve exact release tags (not floating latest) and verify both target platforms.
+    for repo, tag in (("library/node", "26.15.0-trixie-slim"),
+                      ("library/golang", "1.27.5-trixie")):
+        digest = manifest(repo, tag)
+        query = urlencode({"service": "registry.docker.io", "scope": f"repository:{repo}:pull"})
+        token = get_json(f"https://auth.docker.io/token?{query}")["token"]
+        data, _ = fetch(f"https://registry-1.docker.io/v2/{repo}/manifests/{digest}",
+                        {"Authorization": f"Bearer {token}", "Accept": ACCEPT})
+        if "sha256:" + hashlib.sha256(data).hexdigest() != digest:
+            raise RuntimeError(f"toolchain candidate mismatch: {repo}:{tag}")
+        platforms = {(item.get("platform", {}).get("os"),
+                      item.get("platform", {}).get("architecture"))
+                     for item in json.loads(data).get("manifests", [])}
+        if not {("linux", "arm64"), ("linux", "amd64")} <= platforms:
+            raise RuntimeError(f"toolchain candidate missing architecture: {repo}:{tag}")
+        print(json.dumps({"kind": "toolchain-candidate", "repository": repo,
+                          "tag": tag, "digest": digest,
+                          "linux_arm64_amd64": True}), flush=True)
+
+
 def audit_bases():
     seen = set()
     for path in sorted(ROOT.glob("**/*.dockerfile")):
@@ -283,8 +304,12 @@ def audit_package_versions():
                 module = module.rsplit("/", 1)[0]
         else:
             raise RuntimeError(f"module not found: {path}")
+        candidate = meta["Version"]
+        mod, _ = fetch(f"https://proxy.golang.org/{module}/@v/{candidate}.mod")
+        required = re.search(r"^go\s+(\S+)", mod.decode(), re.MULTILINE)
         print(json.dumps({"kind": "go", "name": path, "module": module,
-                          "pinned": version, "latest": meta["Version"]}), flush=True)
+                          "pinned": version, "latest": candidate,
+                          "candidate_go": required.group(1) if required else None}), flush=True)
     name = "serena-agent"
     pinned = re.search(r"serena-agent==([\d.]+)", dockerfile).group(1)
     meta = get_json(f"https://pypi.org/pypi/{name}/json")
@@ -296,6 +321,7 @@ def audit_package_versions():
 
 
 if __name__ == "__main__":
+    audit_toolchain_candidates()
     audit_kits()
     audit_bases()
     audit_assets()
