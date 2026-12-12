@@ -152,14 +152,32 @@ unchanged. Debian and shell-docker digests remain the audited pins.
 
 The owner requires the latest LTS line where available, otherwise the latest stable supported release. Final project toolchains: Temurin Java 25.0.5.1+2 LTS (no Java 27), Node.js 26.15.0 LTS and Go 1.27.5, with exact multiarch OCI digests, plus Python 3.15.3 using the 20261211 publisher-verified standalone archives for both architectures. Existing vendor Node/Go/Python runtimes remain untouched; use `node26`, `npm26`, `go127` and `python3.15` for the pinned project toolchains. Serena uses Python 3.14.11 (active bugfix support); the pinned Serena release declares Python >=3.11,<3.15. Python 3.13 entered security-only support in October 2026 and is no longer installed by the shared mixin. Vendor runtimes are not replaced. The build checks Serena's exact interpreter version and CLI startup; native MCP smoke remains mandatory. Java 25 remains the default. Native smoke checks exact project toolchain versions; build and runtime remain pending.
 
-Additional version inventory (not a transitive dependency lock): pnpm 10.34.9
-(latest major 12), corepack 0.36.0 (candidate 0.37.0), Playwright CLI 0.1.25
-(candidate 0.1.26), gopls 0.25.0, goimports 0.54.0, staticcheck 0.8.2 (current), govulncheck 1.11.0, delve
-1.27.2 (current), golangci-lint 2.16.0, Serena 1.7.0 (candidate
-2.1.0), uv-managed Python 3.14.11 for Serena. Keep these established tool pins for this
-acceptance rather than introduce additional toolchain or major-version changes
-without a compatibility build. The audit reports versions and npm integrity
-metadata; it does not establish a complete transitive lock, independent binary provenance for the uv-managed Serena interpreter, or native build success. No new host access or mutable kit tags.
+Additional tools: pnpm 12.29.0, Corepack 0.37.0, Playwright CLI 0.1.26,
+Serena 2.1.0 (Python 3.14.11), gopls 0.25.0, goimports 0.54.0, staticcheck
+0.8.2, govulncheck 1.11.0, delve 1.27.2 and golangci-lint 2.16.0.
+The shared pnpm wrapper enforces pnpm 12 using pnpm_config_pm_on_fail=error.
+Projects pinned to older pnpm must be migrated by their owners. No automatic
+downgrade or lockfile rewrite. Corepack is still available for explicit use.
+Vendor agent runtimes remain untouched. Registry integrity metadata is not
+a complete transitive dependency lock. Serena MCP compatibility and the actual
+toolchain build still require verification.
+
+## Optional .NET 10 LTS
+
+```bash
+SBX_DOTNET=1 SBX_PERSISTENT_CACHE=1 codex-sbx
+SBX_DOTNET=1 claude-sbx
+```
+
+The feature selects a separate -dotnet sandbox identity. SDK 10.0.405 Linux
+arm64 and x64 are pinned to SHA256, downloaded and verified against Microsoft's
+published SHA512 in [the audit](https://github.com/kjaniec-dev/docker-sandboxes/actions/runs/49012049609).
+The SDK and necessary guest libraries are exported under /opt/sbx-dotnet; no host
+mounts or vendor runtime changes. Public NuGet HTTPS endpoints are allowed only
+in the opt-in mixin. With persistent cache, NUGET_PACKAGES is stored in the
+sandbox-local retained volume. Private feeds are not enabled automatically.
+Native smoke creates a disposable net10.0 xUnit project, restores, builds and
+runs tests. Unity/Godot engine-dependent tests remain separate.
 
 ## Manual macOS smoke: PENDING / NOT RUN
 
@@ -190,6 +208,7 @@ for agent in claude copilot; do
 done
 SBX_PROFILE=personal SBX_AUTO_PORTS=1 SBX_PERSISTENT_CACHE=1 ./tests/smoke.sh codex
 SBX_PROFILE=personal SBX_PERSISTENT_CACHE=1 ./tests/smoke.sh claude
+SBX_PROFILE=personal SBX_DOTNET=1 SBX_PERSISTENT_CACHE=1 ./tests/smoke.sh codex
 SBX_PROFILE=client SBX_SMOKE_MODEL=1 ./tests/smoke.sh claude
 SBX_PROFILE=personal SBX_SMOKE_MODEL=1 ./tests/smoke.sh junie
 SBX_PROFILE=personal SBX_SMOKE_MODEL=1 ./tests/smoke.sh codex
