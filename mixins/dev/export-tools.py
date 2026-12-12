@@ -63,22 +63,17 @@ def main():
     npm.write_text('#!/bin/sh\nexec /opt/sbx-dev/bin/node26 /opt/sbx-dev/node/lib/node_modules/npm/bin/npm-cli.js "$@"\n')
     npm.chmod(0o755)
     for name in ("pnpm", "corepack", "playwright-cli"):
-        target = (root / "npm/bin" / name).resolve(strict=True)
-        if not target.is_relative_to(root / "npm"):
+        target = root / "npm/bin" / name
+        if not target.resolve(strict=True).is_relative_to(root / "npm"):
             raise RuntimeError(f"Unexpected npm CLI target: {name}")
-        # Corepack respects project packageManager pins. For an unpinned project,
-        # the pinned standalone pnpm is the global fallback.
-        script = '#!/bin/sh\nexec /opt/sbx-dev/bin/node26 "' + str(target) + '" "$@"\n'
-        if name == "pnpm":
-            script = ('#!/bin/sh\nexec /opt/sbx-dev/bin/node26 "' +
-                      str((root / "npm/bin/corepack").resolve(strict=True)) +
-                      '" pnpm "$@"\n')
-        (root / "bin" / name).write_text(script)
-        (root / "bin" / name).chmod(0o755)
-    pnpm_default = root / "bin/pnpm12"
-    pnpm_default.write_text('#!/bin/sh\nexec /opt/sbx-dev/bin/node26 "' +
-                            str((root / "npm/bin/pnpm").resolve(strict=True)) + '" "$@"\n')
-    pnpm_default.chmod(0o755)
+        # pnpm 12 may be a native executable; do not pass it to node.
+        # Its own packageManager version selection respects the project pin.
+        wrapper = root / "bin" / name
+        wrapper.write_text('#!/bin/sh\nexport PATH=/opt/sbx-dev/node/bin:$PATH\n'
+                           'export LD_LIBRARY_PATH=/opt/sbx-dev/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\n'
+                           'exec "' + str(target) + '" "$@"\n')
+        wrapper.chmod(0o755)
+    (root / "bin/pnpm12").symlink_to("pnpm")
     python = root / "bin/python3.15"
     python.write_text('#!/bin/sh\nexec /opt/sbx-dev/python315/bin/python3.15 "$@"\n')
     python.chmod(0o755)
