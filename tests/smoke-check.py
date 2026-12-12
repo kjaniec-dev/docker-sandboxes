@@ -129,11 +129,33 @@ def check_serena(command, workspace):
                     "clientInfo": {"name": "sbx-rewrite-smoke", "version": "1"}}, 1)
             request("notifications/initialized", {}, None)
             tools = request("tools/list", {}, 2)["tools"]
-            check(any(tool["name"] == "find_symbol" for tool in tools), "Serena symbol navigation unavailable")
+            names = sorted(tool["name"] for tool in tools)
+            check("find_symbol" in names, f"Serena symbol navigation unavailable; advertised tools: {names}")
             result = request("tools/call", {"name": "find_symbol", "arguments": {
                 "name_path_pattern": "smoke_symbol", "relative_path": "main.py"}}, 3)
-            check(not result.get("isError") and "smoke_symbol" in json.dumps(result),
-                  "Serena cannot find the mounted project's symbol: " + json.dumps(result)[:3000])
+            # The MCP response must contain the actual symbol record, not an
+            # error message which happens to repeat the search string.
+            check(not result.get("isError"), "Serena symbol lookup failed")
+            records = []
+            for item in result.get("content", []):
+                if item.get("type") == "text":
+                    try:
+                        data = json.loads(item["text"])
+                    except (KeyError, json.JSONDecodeError):
+                        continue
+                    if isinstance(data, list):
+                        records.extend(data)
+                    elif isinstance(data, dict):
+                        records.append(data)
+            # Serena 2.x can group results by relative file.
+            def contains_symbol(value):
+                if isinstance(value, dict):
+                    return (value.get("name_path") == "smoke_symbol" or
+                            value.get("name") == "smoke_symbol" or
+                            any(contains_symbol(v) for v in value.values()))
+                return isinstance(value, list) and any(contains_symbol(v) for v in value)
+            check(contains_symbol(records) or contains_symbol(result.get("structuredContent")),
+                  "Serena did not return the mounted project's symbol: " + json.dumps(result)[:3000])
             print("smoke-check: sandbox-local Serena symbol lookup passed")
         finally:
             server.terminate()
@@ -433,6 +455,7 @@ if(await page.textContent('h1') !== 'SBX Chromium') throw Error('Browser DOM che
     command = server["command"]
     command = command if isinstance(command, list) else [command, *server["args"]]
     check(command[0] == "serena", "Serena must run as sandbox-local stdio")
+    check(command[-2:] == ["--agent-interface", "tools"], "Serena must expose the configured MCP tools interface")
     for name in ("using-superpowers", "caveman", "playwright-cli"):
         matches = list((home / skills).glob(f"**/{name}/SKILL.md"))
         check(matches, f"Native shared skill missing: {name}")
