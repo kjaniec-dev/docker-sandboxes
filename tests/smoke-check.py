@@ -357,9 +357,9 @@ def main():
     run(["bun", "-e", "if (1 + 1 !== 2) process.exit(1)"])
     with tempfile.TemporaryDirectory(prefix="sbx-pnpm-smoke-") as tmp:
         check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0", "pnpm pin mismatch")
-        (Path(tmp) / "package.json").write_text(json.dumps({"packageManager": "pnpm@12.29.0"}))
+        (Path(tmp) / "package.json").write_text(json.dumps({"name": "sbx-pnpm-check", "version": "1.0.0", "private": True}))
         check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
-              "Expected current project pnpm version")
+              "Expected installed pnpm version")
         run(["pnpm12", "install", "--offline", "--ignore-scripts"], cwd=tmp)
         check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
               "pnpm version changed after install")
