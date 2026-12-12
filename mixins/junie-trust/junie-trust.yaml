@@ -1,0 +1,19 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+displayName: Junie JVM proxy trust support
+kind: mixin
+version: "1.0.0"
+description: Private minimal Java runtime for keytool and a stable Junie truststore; no project SDK or new network grants.
+dockerfile: ./junie-trust.dockerfile
+capabilities:
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: |
+            set -eu
+            if [ -f /usr/local/share/ca-certificates/proxy-ca.crt ]; then
+              /opt/sbx-junie-trust/runtime/bin/keytool -list -alias sbx-proxy -keystore /opt/sbx-dev/java/lib/security/cacerts -storepass changeit >/dev/null 2>&1 ||
+              /opt/sbx-junie-trust/runtime/bin/keytool -importcert -noprompt -alias sbx-proxy -file /usr/local/share/ca-certificates/proxy-ca.crt -keystore /opt/sbx-dev/java/lib/security/cacerts -storepass changeit
+            fi
+          user: "0"
+          description: Prepare Junie JVM truststore independently of the project JDK
