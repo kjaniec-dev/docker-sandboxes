@@ -24,21 +24,31 @@ ENV PATH=/usr/local/go/bin:$PATH \
 RUN mkdir -p /opt/sbx-dev/bin /opt/sbx-dev/java /opt/sbx-dev/maven \
  && case "$TARGETARCH" in \
       arm64) java_arch=aarch64; uv_arch=aarch64; \
+        java_sha=c37879e0d08eeb1baa69fcbb7758cd455b7b1c0ceab1e2a136ccb1713c530984; \
         yq_sha=89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67; \
-        uv_sha=491d65a789c851fd4c05d7bcd053086bcfd0c949f4bacf80dff267da2d2b16bc ;; \
+        uv_sha=9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767 ;; \
       amd64) java_arch=x64; uv_arch=x86_64; \
+        java_sha=760f91b22c3efc9bd1b64ff950598231be82928cc807e30691a0e7a2995a62c0; \
         yq_sha=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973; \
-        uv_sha=7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595 ;; \
+        uv_sha=0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab ;; \
       *) exit 1 ;; \
     esac \
- && curl -fsSL "https://api.adoptium.net/v3/binary/version/jdk-25.0.5.1%2B2/linux/$java_arch/jdk/hotspot/normal/eclipse" | tar -xz -C /opt/sbx-dev/java --strip-components=1 \
- && curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.10.1/binaries/apache-maven-3.10.1-bin.tar.gz | tar -xz -C /opt/sbx-dev/maven --strip-components=1 \
- && curl -fsSL https://services.gradle.org/distributions/gradle-9.9.2-bin.zip -o /tmp/gradle.zip \
+ && curl -fsSL "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_${java_arch}_linux_hotspot_25.0.5.1_2.tar.gz" -o /tmp/jdk.tar.gz \
+ && printf "%s  %s\n" "$java_sha" /tmp/jdk.tar.gz | sha256sum -c - \
+ && tar -xzf /tmp/jdk.tar.gz -C /opt/sbx-dev/java --strip-components=1 \
+ && rm /tmp/jdk.tar.gz \
+ && curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.10.3/binaries/apache-maven-3.10.3-bin.tar.gz -o /tmp/maven.tar.gz \
+ && printf "%s  %s\n" b1700e1b386c37af31b844749c33b478b7074646af6bd7f399eede47538176a1 /tmp/maven.tar.gz | sha256sum -c - \
+ && tar -xzf /tmp/maven.tar.gz -C /opt/sbx-dev/maven --strip-components=1 \
+ && rm /tmp/maven.tar.gz \
+ && curl -fsSL https://services.gradle.org/distributions/gradle-9.9.4-bin.zip -o /tmp/gradle.zip \
+ && printf "%s  %s\n" b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b /tmp/gradle.zip | sha256sum -c - \
  && unzip -q /tmp/gradle.zip -d /opt/sbx-dev \
+ && rm /tmp/gradle.zip \
  && curl -fsSL "https://github.com/mikefarah/yq/releases/download/v4.54.3/yq_linux_$TARGETARCH" -o /opt/sbx-dev/bin/yq \
  && printf "%s  %s\n" "$yq_sha" /opt/sbx-dev/bin/yq | sha256sum -c - \
  && chmod +x /opt/sbx-dev/bin/yq \
- && curl -fsSL "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-$uv_arch-unknown-linux-gnu.tar.gz" -o /tmp/uv.tar.gz \
+ && curl -fsSL "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-$uv_arch-unknown-linux-gnu.tar.gz" -o /tmp/uv.tar.gz \
  && printf "%s  %s\n" "$uv_sha" /tmp/uv.tar.gz | sha256sum -c - \
  && tar -xzf /tmp/uv.tar.gz -C /tmp \
  && rm /tmp/uv.tar.gz \
@@ -47,7 +57,7 @@ RUN mkdir -p /opt/sbx-dev/bin /opt/sbx-dev/java /opt/sbx-dev/maven \
  && /opt/sbx-dev/bin/uv venv --python 3.13.18 /opt/sbx-dev/serena \
  && /opt/sbx-dev/bin/uv pip install --python /opt/sbx-dev/serena/bin/python serena-agent==1.7.0 \
  && ln -s ../maven/bin/mvn /opt/sbx-dev/bin/mvn \
- && ln -s ../gradle-9.9.2/bin/gradle /opt/sbx-dev/bin/gradle
+ && ln -s ../gradle-9.9.4/bin/gradle /opt/sbx-dev/bin/gradle
 RUN npm install -g pnpm@10.34.9 corepack@0.36.0 @playwright/cli@0.1.25 \
  && node /opt/sbx-dev/npm/lib/node_modules/@playwright/cli/node_modules/playwright/cli.js install chromium \
  && npm cache clean --force
