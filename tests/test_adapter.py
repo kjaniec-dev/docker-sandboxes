@@ -45,6 +45,22 @@ class AdapterTests(unittest.TestCase):
         path.write_text(value)
         return path
 
+    def test_antigravity_native_home_context(self):
+        workspace = self.home / "projects" / "repo"
+        workspace.mkdir(parents=True)
+        reference = "/usr/share/sandbox/kit/dev/dev-context.md"
+        sibling = workspace.parent / "AGENTS.md"
+        sibling.write_text(reference)
+        # Legacy workspace-sibling guidance must not mask missing new global guidance.
+        with self.assertRaisesRegex(RuntimeError, "Native common agent context missing"):
+            smoke.check_context("antigravity", workspace, self.home)
+        profile = self.home / "AGENTS.md"
+        profile.write_text("unrelated instructions")
+        with self.assertRaisesRegex(RuntimeError, "Native common agent context missing"):
+            smoke.check_context("antigravity", workspace, self.home)
+        profile.write_text("Kit guidance: " + reference)
+        smoke.check_context("antigravity", workspace, self.home)
+
     def test_claude_status_keeps_custom_and_wraps_narwhal(self):
         path = self.fixture('.claude/settings.json', json.dumps({'statusLine': {
             'type': 'command', 'command': '/usr/local/bin/sbx-claude-hook claude-status'}}))
