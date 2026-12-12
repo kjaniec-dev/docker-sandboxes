@@ -150,17 +150,16 @@ The Dockerfile now verifies all three archives with pinned SHA256 before extract
 uv 0.13.15 is pinned for both architectures against the publisher digest; yq is
 unchanged. Debian and shell-docker digests remain the audited pins.
 
-The owner requires the latest LTS line where available, otherwise the latest stable supported release. Final project toolchains: Temurin Java 25.0.5.1+2 LTS (no Java 27), Node.js 26.15.0 LTS and Go 1.27.5, with exact multiarch OCI digests, plus Python 3.15.3 using the 20261211 publisher-verified standalone archives for both architectures. Existing vendor Node/Go/Python runtimes remain untouched; use `node26`, `npm26`, `go127` and `python3.15` for the pinned project toolchains. Serena remains on Python 3.13.18 for compatibility. Java 25 remains the default. Native smoke checks exact project toolchain versions; build and runtime remain pending.
+The owner requires the latest LTS line where available, otherwise the latest stable supported release. Final project toolchains: Temurin Java 25.0.5.1+2 LTS (no Java 27), Node.js 26.15.0 LTS and Go 1.27.5, with exact multiarch OCI digests, plus Python 3.15.3 using the 20261211 publisher-verified standalone archives for both architectures. Existing vendor Node/Go/Python runtimes remain untouched; use `node26`, `npm26`, `go127` and `python3.15` for the pinned project toolchains. Serena uses Python 3.14.11 (active bugfix support); the pinned Serena release declares Python >=3.11,<3.15. Python 3.13 entered security-only support in October 2026 and is no longer installed by the shared mixin. Vendor runtimes are not replaced. The build checks Serena's exact interpreter version and CLI startup; native MCP smoke remains mandatory. Java 25 remains the default. Native smoke checks exact project toolchain versions; build and runtime remain pending.
 
 Additional version inventory (not a transitive dependency lock): pnpm 10.34.9
 (latest major 12), corepack 0.36.0 (candidate 0.37.0), Playwright CLI 0.1.25
 (candidate 0.1.26), gopls 0.25.0, goimports 0.54.0, staticcheck 0.8.2 (current), govulncheck 1.11.0, delve
 1.27.2 (current), golangci-lint 2.16.0, Serena 1.7.0 (candidate
-2.1.0), uv-managed Python 3.13.18. Keep these established tool pins for this
+2.1.0), uv-managed Python 3.14.11 for Serena. Keep these established tool pins for this
 acceptance rather than introduce additional toolchain or major-version changes
 without a compatibility build. The audit reports versions and npm integrity
-metadata; it does not establish a complete transitive lock, Python binary
-provenance, or native build success. No new host access or mutable kit tags.
+metadata; it does not establish a complete transitive lock, independent binary provenance for the uv-managed Serena interpreter, or native build success. No new host access or mutable kit tags.
 
 ## Manual macOS smoke: PENDING / NOT RUN
 
