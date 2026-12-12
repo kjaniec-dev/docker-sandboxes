@@ -161,6 +161,7 @@ Use the pinned current toolchain only. pnpm uses its native pmOnFail=error polic
 Projects must adapt; no legacy compatibility shims or old-version acceptance tests.
 CI checks installed pnpm 12.29.0 and a dependency-free fixture without a packageManager declaration, with networking disabled. The declaration can trigger pnpm 12's native config dependency resolution against the registry even when it matches the installed version; actual projects may use the already allowed npm registry. No legacy fallback or sandbox network policy change. Bun and bunx are exported
 in the shared toolchain. npm comes from the Node image, not a separate installation.
+For explicit Corepack use, run `/opt/sbx-dev/bin/corepack` (0.37.0). Native smoke checks that exact shared export and reports the PATH-resolved Corepack location; vendor binaries may take precedence and are not overwritten. The shared tool's version assertion remains mandatory in hosted CI and native smoke.
 Vendor agent runtimes remain untouched. Registry integrity metadata is not
 a complete transitive dependency lock. Serena MCP compatibility and the actual
 toolchain build still require verification.
