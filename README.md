@@ -166,6 +166,17 @@ SBX_NO_PROGRESS=1 codex-sbx    # suppress attachment startup progress; keep erro
 See the [0.55 upgrade guide](docs/upgrade-sbx-0.55.md) for credential migration, optional
 failure diagnostics and clone-mode behavior. Do not automatically prune images.
 
+## Optional Docker Sandboxes 0.56 features
+
+```bash
+SBX_PERSISTENT_CACHE=1 codex-sbx
+python3 bin/sbx-status.py doctor
+```
+
+The cache uses a separate sandbox name and guest block volume; it is disabled by default.
+See the [0.56 migration guide](docs/upgrade-sbx-0.56.md) for JSON status, safe volume cleanup,
+loopback port controls, optional MCP identity and manual macOS acceptance.
+
 ## Native lifecycle and authentication
 
 SBX owns credentials, sandbox creation, stop/start, removal and kit composition. Configure
@@ -203,8 +214,8 @@ to each new session. Client Claude preserves its thin workload's `--dangerously-
 launch default. Other launchers' subsequent plain `sbx run --name` uses the existing container's
 environment, so recreate those containers to apply changed defaults. Use native `sbx env rm`
 with the same files, name and arguments
-shown by the launcher, then launch again. Removing a sandbox loses its sandbox-local session state;
-the bind-mounted project remains on the host.
+shown by the launcher, then launch again. Removing a sandbox loses its ordinary guest filesystem state, but SBX 0.56 retains kit block volumes;
+the bind-mounted project remains on the host. Review [retained volume cleanup](docs/upgrade-sbx-0.56.md#removal-and-retained-volumes) before a full reset.
 
 The newer official Codex kit uses a different agent identity. Its launcher uses
 the deterministic suffix `-kit` to create a separate sandbox instead of taking
