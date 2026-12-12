@@ -5,7 +5,8 @@ import json
 import os
 import re
 from pathlib import Path
-from urllib.parse import urlencode, urlsplit
+from urllib.error import HTTPError
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 
@@ -130,13 +131,13 @@ def audit_bases():
         raise RuntimeError("no pinned base images found")
 
 
-def hash_asset(url):
-    digest = hashlib.sha256()
+def hash_asset(url, algorithm="sha256"):
+    digest = hashlib.new(algorithm)
     size = 0
     with urlopen(Request(url, headers={"User-Agent": "sbx-pins-audit"}), timeout=60) as response:
         while chunk := response.read(1024 * 1024):
             size += len(chunk)
-            if size > 256 * 1024 * 1024:
+            if size > 512 * 1024 * 1024:
                 raise RuntimeError("unexpected oversized release asset")
             digest.update(chunk)
     if not size:
@@ -180,9 +181,115 @@ def audit_assets():
             }), flush=True)
 
 
+
+def published_checksum(url, length):
+    data, _ = fetch(url)
+    value = data.decode().split()[0].lower()
+    if not re.fullmatch(rf"[0-9a-f]{{{length}}}", value):
+        raise RuntimeError(f"invalid published checksum: {url}")
+    return value
+
+
+def audit_distributions():
+    release = "jdk-25.0.5.1+2"
+    tag = quote(release, safe="")
+    latest = get_json("https://api.github.com/repos/adoptium/temurin25-binaries/releases/latest")
+    for arch in ("aarch64", "x64"):
+        asset = f"OpenJDK25U-jdk_{arch}_linux_hotspot_25.0.5.1_2.tar.gz"
+        url = f"https://github.com/adoptium/temurin25-binaries/releases/download/{tag}/{asset}"
+        expected = published_checksum(url + ".sha256.txt", 64)
+        actual = hash_asset(url)
+        if actual != expected:
+            raise RuntimeError(f"JDK checksum mismatch: {arch}")
+        print(json.dumps({"kind": "distribution", "name": "temurin", "arch": arch,
+                          "version": release, "latest": latest["tag_name"],
+                          "sha256": actual}), flush=True)
+    maven = "3.10.3"
+    url = (f"https://archive.apache.org/dist/maven/maven-3/{maven}/binaries/"
+           f"apache-maven-{maven}-bin.tar.gz")
+    expected = published_checksum(url + ".sha512", 128)
+    if hash_asset(url, "sha512") != expected:
+        raise RuntimeError("Maven checksum mismatch")
+    print(json.dumps({"kind": "distribution", "name": "maven", "version": maven,
+                      "sha256": hash_asset(url), "publisher_sha512": expected}), flush=True)
+    gradle = "9.9.4"
+    url = f"https://services.gradle.org/distributions/gradle-{gradle}-bin.zip"
+    expected = published_checksum(url + ".sha256", 64)
+    if hash_asset(url) != expected:
+        raise RuntimeError("Gradle checksum mismatch")
+    print(json.dumps({"kind": "distribution", "name": "gradle", "version": gradle,
+                      "sha256": expected}), flush=True)
+
+
+def audit_junie_rebuild():
+    repo = "sbx/junie"
+    refs = (
+        "sha256:7615dafc501946488a09a96310d53ed7670562e4c1d404bcbb8bb685494ccb0e",
+        "sha256:84805b2da51aa354cdf25ad8226af3bf177b77408389356096e9c7116c46365d",
+    )
+    query = urlencode({"service": "registry.docker.io", "scope": f"repository:{repo}:pull"})
+    token = get_json(f"https://auth.docker.io/token?{query}")["token"]
+    base = f"https://registry-1.docker.io/v2/{repo}"
+    headers = {"Authorization": f"Bearer {token}", "Accept": ACCEPT}
+    for ref in refs:
+        data, _ = fetch(f"{base}/manifests/{ref}", headers)
+        if "sha256:" + hashlib.sha256(data).hexdigest() != ref:
+            raise RuntimeError("Junie manifest digest mismatch")
+        obj = json.loads(data)
+        try:
+            raw, _ = fetch(f"{base}/referrers/{ref}", headers)
+            attestations = [{"digest": item.get("digest"), "artifactType": item.get("artifactType")}
+                            for item in json.loads(raw).get("manifests", [])]
+        except HTTPError as exc:
+            if exc.code not in (404, 405):
+                raise
+            attestations = None
+        print(json.dumps({"kind": "junie-rebuild", "ref": ref,
+                          "config": obj.get("config", {}).get("digest"),
+                          "layers": [item.get("digest") for item in obj.get("layers", [])],
+                          "children": [item.get("digest") for item in obj.get("manifests", [])],
+                          "referrers": attestations,
+                          "publisher_signature_verified": False}), flush=True)
+
+
+def audit_package_versions():
+    dockerfile = (ROOT / "mixins/dev/dev.dockerfile").read_text()
+    for package, version in re.findall(r"(pnpm|corepack|@playwright/cli)@([\d.]+)", dockerfile):
+        meta = get_json("https://registry.npmjs.org/" + quote(package, safe=""))
+        latest = meta["dist-tags"]["latest"]
+        entry = meta["versions"][version]
+        print(json.dumps({"kind": "npm", "name": package, "pinned": version, "latest": latest,
+                          "integrity": entry["dist"].get("integrity")}), flush=True)
+    for path, version in re.findall(r"go install ([\w./-]+)@(v[\d.]+)", dockerfile):
+        # Go package paths can be subpackages; identify the module with a public proxy lookup.
+        module = path
+        while "/" in module:
+            try:
+                meta = get_json(f"https://proxy.golang.org/{module}/@latest")
+                break
+            except HTTPError as exc:
+                if exc.code not in (404, 410):
+                    raise
+                module = module.rsplit("/", 1)[0]
+        else:
+            raise RuntimeError(f"module not found: {path}")
+        print(json.dumps({"kind": "go", "name": path, "module": module,
+                          "pinned": version, "latest": meta["Version"]}), flush=True)
+    name = "serena-agent"
+    pinned = re.search(r"serena-agent==([\d.]+)", dockerfile).group(1)
+    meta = get_json(f"https://pypi.org/pypi/{name}/json")
+    print(json.dumps({"kind": "pypi", "name": name, "pinned": pinned,
+                      "latest": meta["info"]["version"]}), flush=True)
+    python = re.search(r"uv python install ([\d.]+)", dockerfile).group(1)
+    print(json.dumps({"kind": "python", "pinned": python,
+                      "source": "uv managed Python; version audit not a binary lock"}), flush=True)
+
+
 if __name__ == "__main__":
     audit_kits()
     audit_bases()
     audit_assets()
-    print("Manifest existence, declaration comparison and yq/uv asset bytes verified. Provenance,")
-    print("other package versions and hashes, and runtime acceptance are NOT established.")
+    audit_junie_rebuild()
+    audit_distributions()
+    audit_package_versions()
+    print("Read-only audit complete; no runtime or publisher signature verification.")
