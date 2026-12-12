@@ -10,7 +10,7 @@ Architecture rules:
 - Keep remote/host MCP servers in the native SBX MCP gateway.
 - Keep Serena sandbox-local; never run it as a host `sbx mcp --command` server.
 - Put shared tooling, policy and instructions in `mixins/dev`.
-- Prefer the latest supported LTS major and verified stable patch for project toolchains whenever an official LTS line exists (Java, Node.js). For languages without formal LTS (Go, Python), prefer the latest stable supported release. Never adopt prereleases or non-LTS Java/Node majors by default. Keep vendor harness runtimes and compatibility-critical tooling isolated; do not silently replace them. Pin image digests and binary checksums; confirm build and native smoke before merge.
+- Prefer the latest supported LTS major and verified stable patch for project toolchains whenever an official LTS line exists (Java, Node.js). For languages without formal LTS (Go, Python), prefer the latest stable supported release. Never adopt prereleases or non-LTS Java/Node majors by default. Use an actively maintained bugfix release for Python tooling; use an older active branch only when dependencies do not yet support the latest, and avoid security-only branches in new shared toolchain builds. Keep vendor harness runtimes and compatibility-critical tooling isolated; do not silently replace them. Pin image digests and binary checksums; confirm build and native smoke before merge.
 - Put only agent-specific launch/auth/provider behavior in workloads or official agent kits.
 - Prefer official Docker V3 workloads/mixins over copied descriptors.
 - Do not add V2 compatibility, template tar handling, `harness_root`, infrastructure mounts, or per-agent rebuild wrappers.
