@@ -183,6 +183,15 @@ sandbox-local retained volume. Private feeds are not enabled automatically.
 Native smoke creates a disposable net10.0 xUnit project, restores, builds and
 runs tests. Unity/Godot engine-dependent tests remain separate.
 
+## Shared Node fallback
+
+When an official workload supplies no Node or npm, the lifecycle hook exposes
+`node` and `npm` through the shared Node 26 and bundled npm wrappers, rather
+than linking directly to binaries without the exported library closure.
+Native smoke prints the selected command, resolved location, exit status and
+version for shared Node and ordinary Node/npm; loader diagnostics are reported
+on failure. Existing vendor runtimes are not overwritten.
+
 ## Serena 2.1 MCP interface
 
 Serena v2 adds a REPL interface, and newly generated configuration can select
