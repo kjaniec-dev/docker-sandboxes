@@ -183,6 +183,17 @@ sandbox-local retained volume. Private feeds are not enabled automatically.
 Native smoke creates a disposable net10.0 xUnit project, restores, builds and
 runs tests. Unity/Godot engine-dependent tests remain separate.
 
+## Serena 2.1 MCP interface
+
+Serena v2 adds a REPL interface, and newly generated configuration can select
+that interface instead of separate MCP tools. The sandbox-local adapter now
+explicitly selects `--agent-interface tools` for every agent, preserving the
+documented symbol navigation/editing workflow without downgrading Serena.
+Hosted CI exercises the adapter-generated command and real symbol lookup on
+both Linux architectures. Existing conflicting user MCP configuration remains
+fail-closed; do not overwrite user settings or remove valuable sandbox data.
+Native smoke must still pass with the actual installed kit.
+
 ## Manual macOS smoke: PENDING / NOT RUN
 
 Owner only, from the exact candidate HEAD and a clean checkout. Preserve earlier
