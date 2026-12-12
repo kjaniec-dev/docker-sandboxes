@@ -367,7 +367,14 @@ def main():
                  "python3", "uv", "uvx", "go", "gopls", "goimports", "golangci-lint", "staticcheck", "govulncheck",
                  "dlv", "playwright-cli", "psql", "sqlite3", "redis-cli", "java", "javac", "mvn", "gradle", "serena"):
         check(shutil.which(tool), f"Missing tool: {tool}")
-    for argv in (("node", "--version"), ("python3", "--version"), ("uv", "--version"),
+    # Report loader failures for Node without printing environment or secrets.
+    for node_command in ("/opt/sbx-dev/bin/node26", "node", "npm"):
+        result = subprocess.run([node_command, "--version"], text=True, capture_output=True, timeout=30)
+        resolved = shutil.which(node_command)
+        print(f"smoke-check: {node_command} ({resolved} -> {Path(resolved).resolve() if resolved else None}): "
+              f"exit={result.returncode}, version={result.stdout.strip()!r}", flush=True)
+        check(result.returncode == 0, f"{node_command} failed: {result.stderr.strip()[:1000]}")
+    for argv in (("python3", "--version"), ("uv", "--version"),
                  ("uvx", "--version"), ("go", "version"),
                  ("mvn", "--version"), ("gradle", "--version"), ("docker", "compose", "version"),
                  (command_name, "--help")):
