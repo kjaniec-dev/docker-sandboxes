@@ -214,6 +214,16 @@ Hosted CI builds the workload on both architectures; the registry audit checks
 the pinned mixin's requirement set. A successful env plan alone does not prove
 that kit resolution succeeds at creation. Native smoke remains required.
 
+## Antigravity global context discovery
+
+The updated official Antigravity workload declares the native context profile
+at `/home/agent/AGENTS.md` instead of beside the workspace. The smoke check
+requires the shared staged guidance reference at that exact global location;
+a legacy sibling file cannot satisfy the test. The pin audit verifies the
+official descriptor's profile, and a regression fixture covers both the
+expected path and rejection of missing or unrelated instructions. No context
+delivery mechanism, agent pin or security setting changes.
+
 ## Manual macOS smoke: PENDING / NOT RUN
 
 Owner only, from the exact candidate HEAD and a clean checkout. Preserve earlier
