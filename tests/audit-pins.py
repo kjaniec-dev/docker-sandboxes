@@ -191,6 +191,7 @@ def published_checksum(url, length):
 
 
 def audit_distributions():
+    dockerfile = (ROOT / "mixins/dev/dev.dockerfile").read_text()
     release = "jdk-25.0.5.1+2"
     tag = quote(release, safe="")
     latest = get_json("https://api.github.com/repos/adoptium/temurin25-binaries/releases/latest")
@@ -201,6 +202,9 @@ def audit_distributions():
         actual = hash_asset(url)
         if actual != expected:
             raise RuntimeError(f"JDK checksum mismatch: {arch}")
+        match = re.search(rf"java_arch={arch};.*?java_sha=([0-9a-f]{{64}})", dockerfile, re.DOTALL)
+        if not match or match.group(1) != actual:
+            raise RuntimeError(f"JDK pin mismatch: {arch}")
         print(json.dumps({"kind": "distribution", "name": "temurin", "arch": arch,
                           "version": release, "latest": latest["tag_name"],
                           "sha256": actual}), flush=True)
@@ -210,13 +214,18 @@ def audit_distributions():
     expected = published_checksum(url + ".sha512", 128)
     if hash_asset(url, "sha512") != expected:
         raise RuntimeError("Maven checksum mismatch")
+    actual = hash_asset(url)
+    if f"{actual} /tmp/maven.tar.gz" not in dockerfile:
+        raise RuntimeError("Maven SHA256 pin mismatch")
     print(json.dumps({"kind": "distribution", "name": "maven", "version": maven,
-                      "sha256": hash_asset(url), "publisher_sha512": expected}), flush=True)
+                      "sha256": actual, "publisher_sha512": expected}), flush=True)
     gradle = "9.9.4"
     url = f"https://services.gradle.org/distributions/gradle-{gradle}-bin.zip"
     expected = published_checksum(url + ".sha256", 64)
     if hash_asset(url) != expected:
         raise RuntimeError("Gradle checksum mismatch")
+    if f"{expected} /tmp/gradle.zip" not in dockerfile:
+        raise RuntimeError("Gradle SHA256 pin mismatch")
     print(json.dumps({"kind": "distribution", "name": "gradle", "version": gradle,
                       "sha256": expected}), flush=True)
 
@@ -226,6 +235,7 @@ def audit_junie_rebuild():
     refs = (
         "sha256:7615dafc501946488a09a96310d53ed7670562e4c1d404bcbb8bb685494ccb0e",
         "sha256:84805b2da51aa354cdf25ad8226af3bf177b77408389356096e9c7116c46365d",
+        "sha256:7acceebd4bed921d5767432664cda81d060c5433311c8edb6263e1b9555bfba3",
     )
     query = urlencode({"service": "registry.docker.io", "scope": f"repository:{repo}:pull"})
     token = get_json(f"https://auth.docker.io/token?{query}")["token"]
