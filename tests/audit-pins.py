@@ -211,6 +211,39 @@ def published_checksum(url, length):
     return value
 
 
+def audit_latest_language_candidates():
+    release = "jdk-27.0.1.1+4"
+    tag = quote(release, safe="")
+    latest = get_json("https://api.github.com/repos/adoptium/temurin27-binaries/releases/latest")
+    if latest["tag_name"] != release:
+        raise RuntimeError("Review newer Temurin release before changing the candidate")
+    for arch in ("aarch64", "x64"):
+        asset = f"OpenJDK27U-jdk_{arch}_linux_hotspot_27.0.1.1_4.tar.gz"
+        url = f"https://github.com/adoptium/temurin27-binaries/releases/download/{tag}/{asset}"
+        expected = published_checksum(url + ".sha256.txt", 64)
+        if hash_asset(url) != expected:
+            raise RuntimeError(f"JDK 27 checksum mismatch: {arch}")
+        print(json.dumps({"kind": "jdk27-candidate", "arch": arch,
+                          "version": release, "sha256": expected}), flush=True)
+    # uv's managed interpreter is a python-build-standalone distribution.
+    # Check the precise release assets, including both Linux architectures.
+    data = get_json("https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest")
+    for arch in ("aarch64", "x86_64"):
+        matches = [item for item in data["assets"]
+                   if re.fullmatch(rf"cpython-3\.15\.3\+\d+-{arch}-unknown-linux-gnu-install_only\.tar\.gz", item["name"])]
+        if len(matches) != 1:
+            raise RuntimeError(f"Expected one Python 3.15.3 candidate for {arch}")
+        item = matches[0]
+        digest = item.get("digest")
+        if not digest or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+            raise RuntimeError(f"Python release digest missing: {arch}")
+        if "sha256:" + hash_asset(item["browser_download_url"]) != digest:
+            raise RuntimeError(f"Python release checksum mismatch: {arch}")
+        print(json.dumps({"kind": "python315-candidate", "arch": arch,
+                          "asset": item["name"], "url": item["browser_download_url"],
+                          "sha256": digest.removeprefix("sha256:")}), flush=True)
+
+
 def audit_distributions():
     dockerfile = (ROOT / "mixins/dev/dev.dockerfile").read_text()
     release = "jdk-25.0.5.1+2"
@@ -321,6 +354,7 @@ def audit_package_versions():
 
 
 if __name__ == "__main__":
+    audit_latest_language_candidates()
     audit_toolchain_candidates()
     audit_kits()
     audit_bases()
