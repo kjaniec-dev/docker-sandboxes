@@ -53,9 +53,7 @@ def main():
     shutil.copytree("/usr/share/fonts/truetype", root / "fonts")
     (root / "fonts.conf").write_text('<fontconfig><dir>/opt/sbx-dev/fonts</dir><cachedir>/tmp/sbx-dev-font-cache</cachedir></fontconfig>\n')
     targets = {path.name: str(path) for path in executables.iterdir()}
-    targets.update(fd=str(executables / "fdfind"), serena=str(root / "serena/bin/serena"),
-                   pnpm=str(root / "npm/bin/pnpm"), corepack=str(root / "npm/bin/corepack"),
-                   **{"playwright-cli": str(root / "npm/bin/playwright-cli")})
+    targets.update(fd=str(executables / "fdfind"), serena=str(root / "serena/bin/serena"))
     # Keep vendor runtimes intact. Expose the pinned development toolchains
     # explicitly even when an official agent already supplies an older runtime.
     targets.update(node26=str(root / "node/bin/node"), go127=str(root / "go/bin/go"))
@@ -64,6 +62,23 @@ def main():
     npm = root / "bin/npm26"
     npm.write_text('#!/bin/sh\nexec /opt/sbx-dev/bin/node26 /opt/sbx-dev/node/lib/node_modules/npm/bin/npm-cli.js "$@"\n')
     npm.chmod(0o755)
+    for name in ("pnpm", "corepack", "playwright-cli"):
+        target = (root / "npm/bin" / name).resolve(strict=True)
+        if not target.is_relative_to(root / "npm"):
+            raise RuntimeError(f"Unexpected npm CLI target: {name}")
+        # Corepack respects project packageManager pins. For an unpinned project,
+        # the pinned standalone pnpm is the global fallback.
+        script = '#!/bin/sh\nexec /opt/sbx-dev/bin/node26 "' + str(target) + '" "$@"\n'
+        if name == "pnpm":
+            script = ('#!/bin/sh\nexec /opt/sbx-dev/bin/node26 "' +
+                      str((root / "npm/bin/corepack").resolve(strict=True)) +
+                      '" pnpm "$@"\n')
+        (root / "bin" / name).write_text(script)
+        (root / "bin" / name).chmod(0o755)
+    pnpm_default = root / "bin/pnpm12"
+    pnpm_default.write_text('#!/bin/sh\nexec /opt/sbx-dev/bin/node26 "' +
+                            str((root / "npm/bin/pnpm").resolve(strict=True)) + '" "$@"\n')
+    pnpm_default.chmod(0o755)
     python = root / "bin/python3.15"
     python.write_text('#!/bin/sh\nexec /opt/sbx-dev/python315/bin/python3.15 "$@"\n')
     python.chmod(0o755)
