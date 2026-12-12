@@ -152,14 +152,14 @@ unchanged. Debian and shell-docker digests remain the audited pins.
 
 The owner requires the latest LTS line where available, otherwise the latest stable supported release. Final project toolchains: Temurin Java 25.0.5.1+2 LTS (no Java 27), Node.js 26.15.0 LTS and Go 1.27.5, with exact multiarch OCI digests, plus Python 3.15.3 using the 20261211 publisher-verified standalone archives for both architectures. Existing vendor Node/Go/Python runtimes remain untouched; use `node26`, `npm26`, `go127` and `python3.15` for the pinned project toolchains. Serena uses Python 3.14.11 (active bugfix support); the pinned Serena release declares Python >=3.11,<3.15. Python 3.13 entered security-only support in October 2026 and is no longer installed by the shared mixin. Vendor runtimes are not replaced. The build checks Serena's exact interpreter version and CLI startup; native MCP smoke remains mandatory. Java 25 remains the default. Native smoke checks exact project toolchain versions; build and runtime remain pending.
 
-Additional tools: pnpm 12.29.0, Corepack 0.37.0, Playwright CLI 0.1.26,
+Additional tools: pnpm 12.29.0, Bun 1.4.5 (official npm distribution), Corepack 0.37.0, Playwright CLI 0.1.26,
 Serena 2.1.0 (Python 3.14.11), gopls 0.25.0, goimports 0.54.0, staticcheck
 0.8.2, govulncheck 1.11.0, delve 1.27.2 and golangci-lint 2.16.0.
 The shared pnpm wrapper uses pnpm_config_pm_on_fail=ignore to keep the pinned
 pnpm 12.29.0 even in projects declaring an older packageManager. Projects must
 adapt to this toolchain; no automatic downgrade or compatibility guarantee.
 Existing project pins and lockfiles are migrated separately. Corepack remains
-available for explicit use. The hosted check runs offline with networking disabled.
+available for explicit use. The hosted check runs offline with networking disabled, using a current pnpm 12 fixture. It does not test legacy projects. Bun and bunx are exported in the shared toolchain. npm comes from the pinned Node image, not a separate installation.
 Vendor agent runtimes remain untouched. Registry integrity metadata is not
 a complete transitive dependency lock. Serena MCP compatibility and the actual
 toolchain build still require verification.
