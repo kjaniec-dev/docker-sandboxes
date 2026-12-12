@@ -155,9 +155,11 @@ The owner requires the latest LTS line where available, otherwise the latest sta
 Additional tools: pnpm 12.29.0, Corepack 0.37.0, Playwright CLI 0.1.26,
 Serena 2.1.0 (Python 3.14.11), gopls 0.25.0, goimports 0.54.0, staticcheck
 0.8.2, govulncheck 1.11.0, delve 1.27.2 and golangci-lint 2.16.0.
-The shared pnpm wrapper enforces pnpm 12 using pnpm_config_pm_on_fail=error.
-Projects pinned to older pnpm must be migrated by their owners. No automatic
-downgrade or lockfile rewrite. Corepack is still available for explicit use.
+The shared pnpm wrapper uses pnpm_config_pm_on_fail=ignore to keep the pinned
+pnpm 12.29.0 even in projects declaring an older packageManager. Projects must
+adapt to this toolchain; no automatic downgrade or compatibility guarantee.
+Existing project pins and lockfiles are migrated separately. Corepack remains
+available for explicit use. The hosted check runs offline with networking disabled.
 Vendor agent runtimes remain untouched. Registry integrity metadata is not
 a complete transitive dependency lock. Serena MCP compatibility and the actual
 toolchain build still require verification.
