@@ -212,6 +212,7 @@ def published_checksum(url, length):
 
 
 def audit_latest_language_candidates():
+    dockerfile = (ROOT / "mixins/dev/dev.dockerfile").read_text()
     release = "jdk-27.0.1.1+4"
     tag = quote(release, safe="")
     latest = get_json("https://api.github.com/repos/adoptium/temurin27-binaries/releases/latest")
@@ -223,11 +224,14 @@ def audit_latest_language_candidates():
         expected = published_checksum(url + ".sha256.txt", 64)
         if hash_asset(url) != expected:
             raise RuntimeError(f"JDK 27 checksum mismatch: {arch}")
+        match = re.search(rf"java_arch={arch};.*?java27_sha=([0-9a-f]{{64}})", dockerfile, re.DOTALL)
+        if not match or match.group(1) != expected:
+            raise RuntimeError(f"JDK 27 pin mismatch: {arch}")
         print(json.dumps({"kind": "jdk27-candidate", "arch": arch,
                           "version": release, "sha256": expected}), flush=True)
     # uv's managed interpreter is a python-build-standalone distribution.
     # Check the precise release assets, including both Linux architectures.
-    data = get_json("https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest")
+    data = get_json("https://api.github.com/repos/astral-sh/python-build-standalone/releases/tags/20261211")
     for arch in ("aarch64", "x86_64"):
         matches = [item for item in data["assets"]
                    if re.fullmatch(rf"cpython-3\.15\.3\+\d+-{arch}-unknown-linux-gnu-install_only\.tar\.gz", item["name"])]
@@ -239,6 +243,9 @@ def audit_latest_language_candidates():
             raise RuntimeError(f"Python release digest missing: {arch}")
         if "sha256:" + hash_asset(item["browser_download_url"]) != digest:
             raise RuntimeError(f"Python release checksum mismatch: {arch}")
+        match = re.search(rf"uv_arch={arch};.*?python315_sha=([0-9a-f]{{64}})", dockerfile, re.DOTALL)
+        if not match or "sha256:" + match.group(1) != digest:
+            raise RuntimeError(f"Python 3.15 pin mismatch: {arch}")
         print(json.dumps({"kind": "python315-candidate", "arch": arch,
                           "asset": item["name"], "url": item["browser_download_url"],
                           "sha256": digest.removeprefix("sha256:")}), flush=True)
