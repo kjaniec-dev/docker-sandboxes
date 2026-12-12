@@ -128,21 +128,38 @@ publisher-matching SHA256 for arm64 and amd64; yq 4.54.3 remains current and bot
 hashes match. Registry digests establish byte identity, not independent signatures
 or runtime compatibility.
 
-Two harness candidates are deliberately **not pinned**:
+Follow-up [read-only audit, 2026-12-12](https://github.com/kjaniec-dev/docker-sandboxes/actions/runs/49009687537):
+the owner approved the Codex credential-contract update. Pins are now Claude
+2.1.346 (both profiles), Codex 0.177.3, Antigravity 1.5.30, Copilot 1.0.125 and
+OpenCode 2.5.1. Relative to the reviewed 0.175.0 Codex candidate, its declaration
+changes only provides metadata; 0.175.0 adds API-key Authorization injection to
+chatgpt.com. Review this exact provider binding during native authenticated smoke.
+OpenCode's only capability change is Connection: close in its native gateway
+configuration; no new credential destination or host mount. All other refreshed
+kit capabilities are unchanged relative to the 11 December candidates.
 
-- Codex 0.175.0, sha256:34dfbc5aa0cfec546da611f58b539fcae47ec6ce943a1c1f6cfab4b2783b4e67:
-  credential declaration adds API-key Authorization injection to chatgpt.com.
-  This changes the secret destination contract even though HTTPS egress was already
-  allowed. Keep 0.174.0 until explicit approval of the destination and native
-  authenticated smoke.
-- Junie 26.9.21, sha256:84805b2da51aa354cdf25ad8226af3bf177b77408389356096e9c7116c46365d:
-  same tag, identical declaration, different manifest. Upstream rebuild provenance
-  is not established; keep the prior digest until verified.
+Junie 26.9.21 remains on the existing digest: two newer same-tag manifests were
+observed (84805b2d and 7acceebd). The registry manifests differ, and the earlier
+two indexes have different child digests and no returned OCI referrers. This is
+not proof of a malicious rebuild or proof of its provenance. Retain the old pin
+until a trusted publisher record or independently verified provenance is available.
 
-Other package versions and hashes (including JDK, Maven and Gradle distributions)
-are unchanged and not covered by this audit. No mutable latest tags, new host
-access, or new repository egress grants. Do not equate metadata comparison or
-offline CI with effective native isolation.
+The same audit verified Temurin 25.0.5.1+2 for Linux arm64/amd64, Maven 3.10.3
+against the publisher SHA512, and Gradle 9.9.4 against the publisher SHA256.
+The Dockerfile now verifies all three archives with pinned SHA256 before extraction.
+uv 0.13.15 is pinned for both architectures against the publisher digest; yq is
+unchanged. Node, Go, Debian and shell-docker digests remain the audited pins.
+
+Additional version inventory (not a transitive dependency lock): pnpm 10.34.9
+(latest major 12), corepack 0.36.0 (candidate 0.37.0), Playwright CLI 0.1.25
+(candidate 0.1.26), gopls 0.24.0 (candidate 0.25.0), goimports 0.52.0 (candidate
+0.54.0), staticcheck 0.8.2 (current), govulncheck 1.9.0 (candidate 1.11.0), delve
+1.27.2 (current), golangci-lint 2.15.0 (candidate 2.16.0), Serena 1.7.0 (candidate
+2.1.0), uv-managed Python 3.13.18. Keep these established tool pins for this
+acceptance rather than introduce additional toolchain or major-version changes
+without a compatibility build. The audit reports versions and npm integrity
+metadata; it does not establish a complete transitive lock, Python binary
+provenance, or native build success. No new host access or mutable kit tags.
 
 ## Manual macOS smoke: PENDING / NOT RUN
 
@@ -175,6 +192,7 @@ SBX_PROFILE=personal SBX_AUTO_PORTS=1 SBX_PERSISTENT_CACHE=1 ./tests/smoke.sh co
 SBX_PROFILE=personal SBX_PERSISTENT_CACHE=1 ./tests/smoke.sh claude
 SBX_PROFILE=client SBX_SMOKE_MODEL=1 ./tests/smoke.sh claude
 SBX_PROFILE=personal SBX_SMOKE_MODEL=1 ./tests/smoke.sh junie
+SBX_PROFILE=personal SBX_SMOKE_MODEL=1 ./tests/smoke.sh codex
 python3 bin/sbx-status.py doctor
 ```
 
