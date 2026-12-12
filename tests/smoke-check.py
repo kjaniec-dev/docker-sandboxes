@@ -363,7 +363,13 @@ def main():
         run(["pnpm12", "install", "--offline", "--ignore-scripts"], cwd=tmp)
         check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
               "pnpm version changed after install")
-    check(run(["corepack", "--version"]).strip() == "0.37.0", "Corepack pin mismatch")
+    # Official workloads may put their own Corepack ahead of the shared mixin.
+    # Check the exact exported project tool, not the vendor's PATH selection.
+    shared_corepack = "/opt/sbx-dev/bin/corepack"
+    corepack_version = run([shared_corepack, "--version"]).strip()
+    print(f"smoke-check: shared Corepack {corepack_version}; PATH corepack={shutil.which('corepack')}")
+    check(corepack_version == "0.37.0",
+          f"Corepack pin mismatch at {shared_corepack}: expected 0.37.0, got {corepack_version!r}")
     check(run(["go127", "version"]).split()[2] == "go1.27.5", "Go pin mismatch")
     check(run(["python3.15", "--version"]).strip() == "Python 3.15.3", "Python 3.15 pin mismatch")
     run(["python3.15", "-c", "import ssl, sqlite3, venv"])
