@@ -186,9 +186,8 @@ SBX_DOTNET=1 claude-sbx
 
 The opt-in .NET 10.0.405 SDK mixin uses a separate -dotnet sandbox name and only
 enables public NuGet HTTPS for that sandbox. Persistent cache also stores NuGet
-packages. The default pnpm is pinned to 12.29.0: older project packageManager
-versions do not select or download an older pnpm. Adapt the project's
-packageManager and lockfile to the shared toolchain deliberately. See the [0.56 guide](docs/upgrade-sbx-0.56.md).
+packages. The shared toolchain uses pnpm 12.29.0 and native strict version policy.
+Projects must adapt their packageManager and lockfile; no legacy compatibility layer. See the [0.56 guide](docs/upgrade-sbx-0.56.md).
 
 ## Native lifecycle and authentication
 
