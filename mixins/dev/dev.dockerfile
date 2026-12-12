@@ -65,13 +65,16 @@ RUN mkdir -p /opt/sbx-dev/bin /opt/sbx-dev/java /opt/sbx-dev/python315 /opt/sbx-
  && cp "/tmp/uv-$uv_arch-unknown-linux-gnu/uv" /opt/sbx-dev/bin/uv \
  && /opt/sbx-dev/bin/uv python install 3.14.11 \
  && /opt/sbx-dev/bin/uv venv --python 3.14.11 /opt/sbx-dev/serena \
- && /opt/sbx-dev/bin/uv pip install --python /opt/sbx-dev/serena/bin/python serena-agent==1.7.0 \
+ && /opt/sbx-dev/bin/uv pip install --python /opt/sbx-dev/serena/bin/python serena-agent==2.1.0 \
  && test "$(/opt/sbx-dev/serena/bin/python --version)" = "Python 3.14.11" \
  && /opt/sbx-dev/serena/bin/serena --help >/dev/null \
  && ln -s ../maven/bin/mvn /opt/sbx-dev/bin/mvn \
  && ln -s ../gradle-9.9.4/bin/gradle /opt/sbx-dev/bin/gradle
-RUN npm install -g pnpm@10.34.9 corepack@0.36.0 @playwright/cli@0.1.25 \
+RUN npm install -g pnpm@12.29.0 corepack@0.37.0 @playwright/cli@0.1.26 \
  && node /opt/sbx-dev/npm/lib/node_modules/@playwright/cli/node_modules/playwright/cli.js install chromium \
+ && test "$(/opt/sbx-dev/npm/bin/pnpm --version)" = 12.29.0 \
+ && test "$(/opt/sbx-dev/npm/bin/corepack --version)" = 0.37.0 \
+ && /opt/sbx-dev/npm/bin/playwright-cli --help >/dev/null \
  && npm cache clean --force
 # Pin Go tools to known versions and use the selected base toolchain without auto-downloading another.
 RUN export GOBIN=/opt/sbx-dev/bin CGO_ENABLED=0 GOTOOLCHAIN=local \
