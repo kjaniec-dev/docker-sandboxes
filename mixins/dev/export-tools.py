@@ -64,9 +64,6 @@ def main():
     npm = root / "bin/npm26"
     npm.write_text('#!/bin/sh\nexec /opt/sbx-dev/bin/node26 /opt/sbx-dev/node/lib/node_modules/npm/bin/npm-cli.js "$@"\n')
     npm.chmod(0o755)
-    # JDKs must resolve their own libjli and JVM, not the shared library export.
-    for name in ("java", "javac", "jar"):
-        (root / "bin" / (name + "27")).symlink_to(root / "java27/bin" / name)
     python = root / "bin/python3.15"
     python.write_text('#!/bin/sh\nexec /opt/sbx-dev/python315/bin/python3.15 "$@"\n')
     python.chmod(0o755)
