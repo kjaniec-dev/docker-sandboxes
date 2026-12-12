@@ -70,7 +70,7 @@ RUN mkdir -p /opt/sbx-dev/bin /opt/sbx-dev/java /opt/sbx-dev/python315 /opt/sbx-
  && /opt/sbx-dev/serena/bin/serena --help >/dev/null \
  && ln -s ../maven/bin/mvn /opt/sbx-dev/bin/mvn \
  && ln -s ../gradle-9.9.4/bin/gradle /opt/sbx-dev/bin/gradle
-RUN npm install -g pnpm@12.29.0 corepack@0.37.0 @playwright/cli@0.1.26 \
+RUN npm install -g pnpm@12.29.0 corepack@0.37.0 @playwright/cli@0.1.26 bun@1.4.5 \
  && node /opt/sbx-dev/npm/lib/node_modules/@playwright/cli/node_modules/playwright/cli.js install chromium \
  && test "$(/opt/sbx-dev/npm/bin/pnpm --version)" = 12.29.0 \
  && test "$(/opt/sbx-dev/npm/bin/corepack --version)" = 0.37.0 \
@@ -94,6 +94,7 @@ RUN mkdir -p /opt/sbx-dev/node/bin /opt/sbx-dev/node/lib/node_modules \
  && cp -a /usr/local/go /opt/sbx-dev/go
 COPY export-tools.py /tmp/export-tools.py
 RUN python3 /tmp/export-tools.py \
+ && test "$(/opt/sbx-dev/bin/bun --version)" = 1.4.5 \
  && test "$(/opt/sbx-dev/bin/node26 --version)" = v26.15.0 \
  && /opt/sbx-dev/bin/npm26 --version \
  && test "$(/opt/sbx-dev/bin/go127 version | cut -d ' ' -f 3)" = go1.27.5 \
