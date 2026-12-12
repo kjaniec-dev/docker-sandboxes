@@ -177,6 +177,19 @@ The cache uses a separate sandbox name and guest block volume; it is disabled by
 See the [0.56 migration guide](docs/upgrade-sbx-0.56.md) for JSON status, safe volume cleanup,
 loopback port controls, optional MCP identity and manual macOS acceptance.
 
+## Optional .NET 10 LTS development
+
+```bash
+SBX_DOTNET=1 SBX_PERSISTENT_CACHE=1 codex-sbx
+SBX_DOTNET=1 claude-sbx
+```
+
+The opt-in .NET 10.0.405 SDK mixin uses a separate -dotnet sandbox name and only
+enables public NuGet HTTPS for that sandbox. Persistent cache also stores NuGet
+packages. The default pnpm is pinned to 12.29.0: older project packageManager
+versions are rejected, not automatically downloaded. Update the project's
+packageManager and lockfile deliberately. See the [0.56 guide](docs/upgrade-sbx-0.56.md).
+
 ## Native lifecycle and authentication
 
 SBX owns credentials, sandbox creation, stop/start, removal and kit composition. Configure
