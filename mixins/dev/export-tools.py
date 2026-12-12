@@ -53,11 +53,31 @@ def main():
     shutil.copytree("/usr/share/fonts/truetype", root / "fonts")
     (root / "fonts.conf").write_text('<fontconfig><dir>/opt/sbx-dev/fonts</dir><cachedir>/tmp/sbx-dev-font-cache</cachedir></fontconfig>\n')
     targets = {path.name: str(path) for path in executables.iterdir()}
-    targets.update(fd=str(executables / "fdfind"), serena=str(root / "serena/bin/serena"),
-                   pnpm=str(root / "npm/bin/pnpm"), corepack=str(root / "npm/bin/corepack"),
-                   **{"playwright-cli": str(root / "npm/bin/playwright-cli")})
+    targets.update(fd=str(executables / "fdfind"), serena=str(root / "serena/bin/serena"))
+    # Keep vendor runtimes intact. Expose the pinned development toolchains
+    # explicitly even when an official agent already supplies an older runtime.
+    targets.update(node26=str(root / "node/bin/node"), go127=str(root / "go/bin/go"))
     for name, target in targets.items():
         write_wrapper(root, name, target)
+    npm = root / "bin/npm26"
+    npm.write_text('#!/bin/sh\nexec /opt/sbx-dev/bin/node26 /opt/sbx-dev/node/lib/node_modules/npm/bin/npm-cli.js "$@"\n')
+    npm.chmod(0o755)
+    for name in ("pnpm", "corepack", "playwright-cli", "bun", "bunx"):
+        target = root / "npm/bin" / name
+        if not target.resolve(strict=True).is_relative_to(root / "npm"):
+            raise RuntimeError(f"Unexpected npm CLI target: {name}")
+        # pnpm 12 may be a native executable; do not pass it to node.
+        # Use native strict version policy; no compatibility fallback.
+        wrapper = root / "bin" / name
+        policy = 'export pnpm_config_pm_on_fail=error\n' if name == "pnpm" else ''
+        wrapper.write_text('#!/bin/sh\nexport PATH=/opt/sbx-dev/node/bin:$PATH\n' + policy +
+                           'export LD_LIBRARY_PATH=/opt/sbx-dev/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}\n'
+                           'exec "' + str(target) + '" "$@"\n')
+        wrapper.chmod(0o755)
+    (root / "bin/pnpm12").symlink_to("pnpm")
+    python = root / "bin/python3.15"
+    python.write_text('#!/bin/sh\nexec /opt/sbx-dev/python315/bin/python3.15 "$@"\n')
+    python.chmod(0o755)
 
 
 if __name__ == "__main__":

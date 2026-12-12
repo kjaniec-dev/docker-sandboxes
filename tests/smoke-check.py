@@ -281,8 +281,53 @@ def check_gateway_merge_guard(path, key):
     print("smoke-check: installed official gateway hook rejects malformed MCP without data loss")
 
 
+def check_native_identity(workspace, sandbox):
+    check(os.environ.get("SANDBOX_NAME") == sandbox, "Native sandbox name mismatch")
+    check(bool(os.environ.get("SANDBOX_ID")), "Native sandbox ID missing")
+    check(bool(os.environ.get("IS_SANDBOX")), "Native IS_SANDBOX missing")
+    native_workspace = os.environ.get("WORKSPACE_DIR")
+    check(native_workspace and Path(native_workspace).resolve() == Path(workspace).resolve(),
+          "Native workspace path mismatch")
+    print("smoke-check: native SBX identity passed")
+
+
+def check_persistent_cache(stage, sandbox):
+    root = Path("/home/agent/.sbx-build-cache")
+    check(root.is_dir() and not root.is_symlink() and root.stat().st_uid == os.getuid(),
+          "Persistent cache must be a guest-owned directory")
+    for key, subdir in (("GOCACHE", "go-build"), ("GOMODCACHE", "go-mod"),
+                        ("NPM_CONFIG_CACHE", "npm"), ("UV_CACHE_DIR", "uv"), ("PIP_CACHE_DIR", "pip"),
+                        ("NUGET_PACKAGES", "nuget")):
+        check(os.environ.get(key) == str(root / subdir), f"Cache environment mismatch: {key}")
+    marker = root / ".sbx-smoke-marker"
+    if stage == "fresh":
+        check(not marker.exists() and not marker.is_symlink(), "Fresh cache unexpectedly contains marker")
+        marker.write_text(sandbox)
+    else:
+        check(marker.is_file() and not marker.is_symlink() and marker.read_text() == sandbox,
+              f"Persistent cache did not survive {stage}")
+    print(f"smoke-check: persistent cache {stage} passed")
+
+
+def check_dotnet(stage):
+    check(run(["dotnet", "--version"]).strip() == "10.0.405", "Expected .NET 10 SDK pin")
+    if stage != "fresh":
+        return
+    with tempfile.TemporaryDirectory(prefix="sbx-dotnet-smoke-") as tmp:
+        run(["dotnet", "new", "xunit", "--framework", "net10.0", "--no-restore", "--output", tmp])
+        run(["dotnet", "restore", "--source", "https://api.nuget.org/v3/index.json"], cwd=tmp)
+        run(["dotnet", "build", "--no-restore"], cwd=tmp)
+        run(["dotnet", "test", "--no-build", "--no-restore"], cwd=tmp)
+    print("smoke-check: .NET restore, build and test passed")
+
+
 def main():
-    agent, workspace, stage, sandbox = sys.argv[1:]
+    agent, workspace, dotnet_enabled, cache_enabled, stage, sandbox = sys.argv[1:]
+    check_native_identity(workspace, sandbox)
+    if cache_enabled == "1":
+        check_persistent_cache(stage, sandbox)
+    if dotnet_enabled == "1":
+        check_dotnet(stage)
     os.chdir(workspace)
     check_lifecycle(stage, Path.home() / ".sbx-smoke-lifecycle", sandbox)
     check_workspace_ignore(workspace)
@@ -296,7 +341,7 @@ def main():
         print("smoke-check: host-only Vertex authentication and placeholder passed")
     command_name = "agy" if agent == "antigravity" else agent
     for tool in (command_name, "git", "gh", "curl", "wget", "ssh", "rg", "fd", "jq", "yq", "fzf",
-                 "make", "just", "shellcheck", "shfmt", "docker", "node", "npm", "corepack", "pnpm",
+                 "make", "just", "shellcheck", "shfmt", "docker", "node", "npm", "corepack", "pnpm", "bun", "bunx",
                  "python3", "uv", "uvx", "go", "gopls", "goimports", "golangci-lint", "staticcheck", "govulncheck",
                  "dlv", "playwright-cli", "psql", "sqlite3", "redis-cli", "java", "javac", "mvn", "gradle", "serena"):
         check(shutil.which(tool), f"Missing tool: {tool}")
@@ -305,6 +350,25 @@ def main():
                  ("mvn", "--version"), ("gradle", "--version"), ("docker", "compose", "version"),
                  (command_name, "--help")):
         run(argv)
+    # Explicit project toolchains coexist with vendor runtimes.
+    check(run(["node26", "--version"]).strip() == "v26.15.0", "Node 26 pin mismatch")
+    run(["npm26", "--version"])
+    check(run(["bun", "--version"]).strip() == "1.4.5", "Bun pin mismatch")
+    run(["bun", "-e", "if (1 + 1 !== 2) process.exit(1)"])
+    with tempfile.TemporaryDirectory(prefix="sbx-pnpm-smoke-") as tmp:
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0", "pnpm pin mismatch")
+        (Path(tmp) / "package.json").write_text(json.dumps({"name": "sbx-pnpm-check", "version": "1.0.0", "private": True}))
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
+              "Expected installed pnpm version")
+        run(["pnpm12", "install", "--offline", "--ignore-scripts"], cwd=tmp)
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
+              "pnpm version changed after install")
+    check(run(["corepack", "--version"]).strip() == "0.37.0", "Corepack pin mismatch")
+    check(run(["go127", "version"]).split()[2] == "go1.27.5", "Go pin mismatch")
+    check(run(["python3.15", "--version"]).strip() == "Python 3.15.3", "Python 3.15 pin mismatch")
+    run(["python3.15", "-c", "import ssl, sqlite3, venv"])
+    check(run(["/opt/sbx-dev/serena/bin/python", "--version"]).strip() == "Python 3.14.11",
+          "Serena requires the pinned active-support Python 3.14.11")
     # Exercise the workload's distro rg, including on 16 KiB ARM64 kernels.
     run(["getconf", "PAGE_SIZE"])
     check(shutil.which("rg") == "/usr/bin/rg",

@@ -95,8 +95,10 @@ capabilities:
               ln -sfn /opt/sbx-dev/serena/bin/python /usr/local/bin/python3
             fi
             if [ -f /usr/local/share/ca-certificates/proxy-ca.crt ]; then
-              /opt/sbx-dev/java/bin/keytool -list -alias sbx-proxy -keystore /opt/sbx-dev/java/lib/security/cacerts -storepass changeit >/dev/null 2>&1 ||
-              /opt/sbx-dev/java/bin/keytool -importcert -noprompt -alias sbx-proxy -file /usr/local/share/ca-certificates/proxy-ca.crt -keystore /opt/sbx-dev/java/lib/security/cacerts -storepass changeit
+              for jdk in /opt/sbx-dev/java; do
+                "$jdk/bin/keytool" -list -alias sbx-proxy -keystore "$jdk/lib/security/cacerts" -storepass changeit >/dev/null 2>&1 ||
+                "$jdk/bin/keytool" -importcert -noprompt -alias sbx-proxy -file /usr/local/share/ca-certificates/proxy-ca.crt -keystore "$jdk/lib/security/cacerts" -storepass changeit || exit 1
+              done
             fi
           user: "0"
           env: [SBX_AGENT_KIND]

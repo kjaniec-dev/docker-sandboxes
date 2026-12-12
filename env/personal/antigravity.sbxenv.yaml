@@ -5,8 +5,8 @@ args:
     default: /home/agent/.gemini/config/skills
 
 kits:
-  # Retain 1.0.0: 1.5.13 lacks native context and its smoke test fails.
-  - docker.io/sbx/antigravity@sha256:f075d6eab2d05c066ce08a7b6b240f673878bc095d51e1883d11c48d5024b445
+  # Official 1.5.30, manifest verified 2026-12-12; native context/egress acceptance pending.
+  - docker.io/sbx/antigravity@sha256:0d3c7b47deb953d49444a4da0862f0e9d6cda840a1ab7eb091b84fc9b4cf1c6a
 
 env:
   SBX_AGENT_KIND: antigravity

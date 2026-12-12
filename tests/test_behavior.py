@@ -68,9 +68,16 @@ with open(os.environ["SBX_TEST_LOG"], "a") as stream:
     stream.write(json.dumps({"argv": args, "builder": os.environ.get("SBX_KIT_BUILDER")}) + "\\n")
 if args == ["version", "--json"]:
     print(os.environ.get("SBX_TEST_VERSION", json.dumps({
-        "client": {"version": "v0.54.0", "revision": "testhash"},
+        "client": {"version": "v0.56.0", "revision": "testhash"},
         "server": {"state": "unavailable", "error": "sandbox daemon not running"},
     })))
+elif args[:2] == ["settings", "get"]:
+    setting = {"browser.enabled": "SBX_TEST_BROWSER", "ssh.agentForwardingEnabled": "SBX_TEST_SSH", "secret.allowPlaintextHTTP": "SBX_TEST_PLAINTEXT"}[args[2]]
+    value = os.environ.get(setting, "none" if args[2] == "secret.allowPlaintextHTTP" else "false")
+    if value == "error":
+        sys.exit(23)
+    print(value)
+    sys.exit(0)
 elif args[:2] == ["env", "run"]:
     sys.exit(int(os.environ.get("SBX_TEST_ENV_EXIT", "0")))
 elif args[:3] == ["mcp", "load", "context7"]:
@@ -100,10 +107,11 @@ elif args[:1] != ["run"]:
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
+        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
             self.environ.pop(key, None)
         self.environ.update(HOME=str(self.home), PATH=str(self.tools) + os.pathsep + os.environ["PATH"],
-                            SBX_TEST_LOG=str(self.log), SBX_GIT_AUDIT="strict")
+                            SBX_TEST_LOG=str(self.log), SBX_GIT_AUDIT="strict",
+                            SBX_ACCEPT_ANTIGRAVITY_NETWORK="1")
 
     def git(self, *args, cwd=None):
         return subprocess.run(["git", "-C", str(cwd or self.repo), *args], check=True, text=True, capture_output=True)
@@ -129,7 +137,7 @@ elif args[:1] != ["run"]:
         self.assertFalse(any(call["argv"][:2] == ["env", "run"] or call["argv"][:1] == ["run"] for call in self.calls()))
 
     def test_supported_version_floor_and_newer_releases(self):
-        for version in ("v0.54.0", "v0.54.1", "v1.0.0", "v0.54.0+build.5"):
+        for version in ("v0.56.0", "v0.56.1", "v1.0.0", "v0.56.0+build.5"):
             with self.subTest(version=version):
                 self.reset_log()
                 result = self.launch(env={"SBX_TEST_VERSION": json.dumps({
@@ -140,7 +148,7 @@ elif args[:1] != ["run"]:
                 self.assertEqual(self.calls()[0]["argv"], ["version", "--json"])
 
     def test_old_malformed_and_floor_prerelease_versions_are_rejected(self):
-        for version in ("v0.48.0", "v0.49.1", "v0.49.2", "v0.49.9", "v0.50.0", "v0.50.1", "v0.51.0", "v0.53.0", "v0.53.1", "v0.54.0-rc4", "v0.51.0-rc.1", "v0.50.0-rc.1", "v0.50", "v0.050.0", ""):
+        for version in ("v0.48.0", "v0.49.1", "v0.49.2", "v0.49.9", "v0.50.0", "v0.50.1", "v0.51.0", "v0.53.0", "v0.53.1", "v0.54.0", "v0.54.1", "v0.55.0", "v0.55.1", "v0.55.2", "v0.55.3", "v0.56.0-rc2", "v0.55.2-rc2", "v0.55.0-rc4", "v0.51.0-rc.1", "v0.50.0-rc.1", "v0.50", "v0.050.0", ""):
             with self.subTest(version=version):
                 self.reset_log()
                 self.assert_no_launch(self.launch(env={"SBX_TEST_VERSION": json.dumps({
@@ -153,6 +161,23 @@ elif args[:1] != ["run"]:
             with self.subTest(inventory=inventory):
                 self.reset_log()
                 self.assert_no_launch(self.launch(env={"SBX_TEST_VERSION": inventory}))
+
+    def test_updated_kit_host_access_fails_closed_before_provision(self):
+        for agent, extra, message in (
+            ("claude", {"SBX_TEST_BROWSER": "true"}, "browser.enabled"),
+            ("claude", {"SBX_TEST_PLAINTEXT": "localhost"}, "secret.allowPlaintextHTTP"),
+            ("junie", {"SBX_TEST_PLAINTEXT": "all"}, "secret.allowPlaintextHTTP"),
+            ("codex", {"SBX_TEST_SSH": "true"}, "ssh.agentForwardingEnabled"),
+            ("codex", {"SBX_TEST_SSH": "error"}, "cannot verify"),
+            ("opencode", {"SBX_TEST_BROWSER": "unknown"}, "browser.enabled"),
+            ("antigravity", {"SBX_ACCEPT_ANTIGRAVITY_NETWORK": "0"}, "HTTP egress"),
+        ):
+            with self.subTest(agent=agent, extra=extra):
+                self.reset_log()
+                result = self.launch(agent, env=extra)
+                self.assert_no_launch(result)
+                self.assertIn(message, result.stderr)
+                self.assertTrue(all(call["argv"][:2] != ["settings", "set"] for call in self.calls()))
 
     def test_environment_provisioning_detaches_with_interactive_approval(self):
         result = self.launch()
@@ -203,6 +228,28 @@ elif args[:1] != ["run"]:
                     else:
                         self.assert_no_launch(result)
 
+    def test_optional_no_progress_is_forwarded_to_agent_attachment_only(self):
+        for agent, extra in (("codex", {}), ("junie", {}), ("claude", {
+            "SBX_PROFILE": "client", "ANTHROPIC_VERTEX_PROJECT_ID": "project",
+            "CLOUD_ML_REGION": "eu",
+        })):
+            with self.subTest(agent=agent):
+                self.reset_log()
+                result = self.launch(agent, args=["--", "--no-progress"], env={"SBX_NO_PROGRESS": "1", **extra})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                provision = self.operation(["env", "run"])["argv"]
+                self.assertNotIn("--no-progress", provision)
+                command = ["run"] if agent == "codex" else ["env", "exec"]
+                argv = self.operation(command)["argv"]
+                self.assertIn("--no-progress", argv[:argv.index("--")])
+                self.assertEqual(argv[-2:], ["--", "--no-progress"])
+
+    def test_invalid_no_progress_never_provisions(self):
+        result = self.launch(env={"SBX_NO_PROGRESS": "yes"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SBX_NO_PROGRESS must be 0 or 1", result.stderr)
+        self.assertFalse(any(call["argv"][:2] == ["env", "run"] for call in self.calls()))
+
     def test_optional_auto_ports_is_isolated_and_forwarded_to_native_env(self):
         feature = str(ROOT / "env/features/auto-ports.sbxenv.yaml")
         self.assertEqual(self.launch().returncode, 0)
@@ -240,6 +287,37 @@ elif args[:1] != ["run"]:
                 self.assert_no_launch(result)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("SBX_AUTO_PORTS must be 0 or 1", result.stderr)
+
+    def test_persistent_cache_opt_in_isolates_name_and_composition(self):
+        feature = str(ROOT / "env/features/persistent-cache.sbxenv.yaml")
+        self.assertEqual(self.launch().returncode, 0)
+        standard = self.operation(["env", "run"])["argv"]
+        name = standard[standard.index("--name") + 1]
+        self.assertNotIn(feature, standard)
+        self.reset_log()
+        result = self.launch(env={"SBX_PERSISTENT_CACHE": "1", "SBX_AUTO_PORTS": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        provision = self.operation(["env", "run"])["argv"]
+        self.assertEqual(provision[provision.index("--name") + 1], name + "-ports-cache")
+        self.assertEqual(provision.count(feature), 1)
+        self.assertEqual(self.operation(["run"])["argv"], ["run", "--name", name + "-ports-cache"])
+        self.reset_log()
+        self.assert_no_launch(self.launch(env={"SBX_PERSISTENT_CACHE": "yes"}))
+
+    def test_dotnet_opt_in_uses_separate_sandbox(self):
+        feature = str(ROOT / "env/features/dotnet.sbxenv.yaml")
+        self.assertEqual(self.launch().returncode, 0)
+        baseline = self.operation(["env", "run"])["argv"]
+        name = baseline[baseline.index("--name") + 1]
+        self.assertNotIn(feature, baseline)
+        self.reset_log()
+        result = self.launch(env={"SBX_DOTNET": "1", "SBX_PERSISTENT_CACHE": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        provision = self.operation(["env", "run"])["argv"]
+        self.assertEqual(provision[provision.index("--name") + 1], name + "-cache-dotnet")
+        self.assertEqual(provision.count(feature), 1)
+        self.reset_log()
+        self.assert_no_launch(self.launch(env={"SBX_DOTNET": "yes"}))
 
     def test_name_is_valid_deterministic_and_same_on_attach(self):
         self.assertEqual(self.launch().returncode, 0)

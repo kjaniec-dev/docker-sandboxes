@@ -5,8 +5,8 @@ args:
     default: /home/agent/.junie/skills
 
 kits:
-  # Official sbx workload 26.9.21, resolved 2026-11-20.
-  - docker.io/sbx/junie@sha256:60407982c03219d1c00f749924ce2ef4d4940a7942c976c1efb3130086fe5eed
+  # Official sbx workload 26.9.21, latest manifest audited 2026-12-12; owner accepted rebuild provenance limitation.
+  - docker.io/sbx/junie@sha256:7acceebd4bed921d5767432664cda81d060c5433311c8edb6263e1b9555bfba3
   - source: ../../workloads/junie-dev
 
 env:
