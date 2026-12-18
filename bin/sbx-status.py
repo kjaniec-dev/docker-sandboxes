@@ -131,7 +131,7 @@ def version():
         input=json.dumps(value), text=True, capture_output=True, check=False,
     )
     if check.returncode:
-        raise Failure("SBX 0.56.0+ required")
+        raise Failure("SBX 0.57.0+ required")
     server = value.get("server")
     return {"client": client, "server": select(server, ("version", "state"))
             if isinstance(server, dict) else {}}
