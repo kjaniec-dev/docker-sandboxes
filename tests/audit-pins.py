@@ -260,7 +260,8 @@ def audit_python_distribution():
 
 
 def audit_distributions():
-    dockerfile = (ROOT / "mixins/dev/dev.dockerfile").read_text()
+    dockerfile = (ROOT / "mixins/java/java.dockerfile").read_text()
+    junie_trust = (ROOT / "mixins/junie-trust/junie-trust.dockerfile").read_text()
     release = "jdk-25.0.5.1+2"
     tag = quote(release, safe="")
     latest = get_json("https://api.github.com/repos/adoptium/temurin25-binaries/releases/latest")
@@ -274,6 +275,9 @@ def audit_distributions():
         match = re.search(rf"java_arch={arch};.*?java_sha=([0-9a-f]{{64}})", dockerfile, re.DOTALL)
         if not match or match.group(1) != actual:
             raise RuntimeError(f"JDK pin mismatch: {arch}")
+        trust_match = re.search(rf"java_arch={arch};.*?java_sha=([0-9a-f]{{64}})", junie_trust, re.DOTALL)
+        if not trust_match or trust_match.group(1) != actual:
+            raise RuntimeError(f"Junie trust build JDK pin mismatch: {arch}")
         print(json.dumps({"kind": "distribution", "name": "temurin", "arch": arch,
                           "version": release, "latest": latest["tag_name"],
                           "sha256": actual}), flush=True)
