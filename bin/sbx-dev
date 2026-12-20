@@ -28,6 +28,7 @@ usage:
 profile:
   SBX_PROFILE=personal   # default
   SBX_PROFILE=client
+  SBX_JAVA=1            # dedicated -java sandbox, JDK 25, Maven and Gradle
   SBX_DOTNET=1          # dedicated -dotnet sandbox, .NET 10 SDK and NuGet HTTPS
   SBX_PERSISTENT_CACHE=1 # dedicated -cache sandbox, retained guest cache
   SBX_NO_PROGRESS=1      # suppress startup progress on agent attachment
@@ -77,7 +78,7 @@ case "${SBX_GIT_AUDIT:-compatible}" in
 esac
 
 command -v sbx >/dev/null 2>&1 || {
-  echo "sbx-dev: 'sbx' not found; install Docker Sandboxes 0.56.0+" >&2
+  echo "sbx-dev: 'sbx' not found; install Docker Sandboxes 0.57.0+" >&2
   exit 1
 }
 
@@ -192,6 +193,14 @@ case "${SBX_DOTNET-0}" in
     name="${name}-dotnet"
     ;;
   *) echo "sbx-dev: SBX_DOTNET must be 0 or 1" >&2; exit 2 ;;
+esac
+case "${SBX_JAVA-0}" in
+  0) ;;
+  1)
+    files+=("$ROOT/env/features/java.sbxenv.yaml")
+    name="${name}-java"
+    ;;
+  *) echo "sbx-dev: SBX_JAVA must be 0 or 1" >&2; exit 2 ;;
 esac
 local_overlay="$config_root/$profile.sbxenv.yaml"
 [[ -f "$local_overlay" ]] && files+=("$local_overlay")

@@ -68,7 +68,7 @@ with open(os.environ["SBX_TEST_LOG"], "a") as stream:
     stream.write(json.dumps({"argv": args, "builder": os.environ.get("SBX_KIT_BUILDER")}) + "\\n")
 if args == ["version", "--json"]:
     print(os.environ.get("SBX_TEST_VERSION", json.dumps({
-        "client": {"version": "v0.56.0", "revision": "testhash"},
+        "client": {"version": "v0.57.0", "revision": "testhash"},
         "server": {"state": "unavailable", "error": "sandbox daemon not running"},
     })))
 elif args[:2] == ["settings", "get"]:
@@ -107,7 +107,7 @@ elif args[:1] != ["run"]:
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
+        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_JAVA", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
             self.environ.pop(key, None)
         self.environ.update(HOME=str(self.home), PATH=str(self.tools) + os.pathsep + os.environ["PATH"],
                             SBX_TEST_LOG=str(self.log), SBX_GIT_AUDIT="strict",
@@ -137,7 +137,7 @@ elif args[:1] != ["run"]:
         self.assertFalse(any(call["argv"][:2] == ["env", "run"] or call["argv"][:1] == ["run"] for call in self.calls()))
 
     def test_supported_version_floor_and_newer_releases(self):
-        for version in ("v0.56.0", "v0.56.1", "v1.0.0", "v0.56.0+build.5"):
+        for version in ("v0.57.0", "v0.57.1", "v1.0.0", "v0.57.0+build.5"):
             with self.subTest(version=version):
                 self.reset_log()
                 result = self.launch(env={"SBX_TEST_VERSION": json.dumps({
@@ -148,7 +148,7 @@ elif args[:1] != ["run"]:
                 self.assertEqual(self.calls()[0]["argv"], ["version", "--json"])
 
     def test_old_malformed_and_floor_prerelease_versions_are_rejected(self):
-        for version in ("v0.48.0", "v0.49.1", "v0.49.2", "v0.49.9", "v0.50.0", "v0.50.1", "v0.51.0", "v0.53.0", "v0.53.1", "v0.54.0", "v0.54.1", "v0.55.0", "v0.55.1", "v0.55.2", "v0.55.3", "v0.56.0-rc2", "v0.55.2-rc2", "v0.55.0-rc4", "v0.51.0-rc.1", "v0.50.0-rc.1", "v0.50", "v0.050.0", ""):
+        for version in ("v0.48.0", "v0.49.1", "v0.49.2", "v0.49.9", "v0.50.0", "v0.50.1", "v0.51.0", "v0.53.0", "v0.53.1", "v0.54.0", "v0.54.1", "v0.55.0", "v0.55.1", "v0.55.2", "v0.55.3", "v0.56.0", "v0.56.1", "v0.57.0-rc5", "v0.56.0-rc2", "v0.55.2-rc2", "v0.55.0-rc4", "v0.51.0-rc.1", "v0.50.0-rc.1", "v0.50", "v0.050.0", ""):
             with self.subTest(version=version):
                 self.reset_log()
                 self.assert_no_launch(self.launch(env={"SBX_TEST_VERSION": json.dumps({
@@ -303,6 +303,21 @@ elif args[:1] != ["run"]:
         self.assertEqual(self.operation(["run"])["argv"], ["run", "--name", name + "-ports-cache"])
         self.reset_log()
         self.assert_no_launch(self.launch(env={"SBX_PERSISTENT_CACHE": "yes"}))
+
+    def test_java_opt_in_uses_separate_sandbox(self):
+        feature = str(ROOT / "env/features/java.sbxenv.yaml")
+        self.assertEqual(self.launch().returncode, 0)
+        baseline = self.operation(["env", "run"])["argv"]
+        name = baseline[baseline.index("--name") + 1]
+        self.assertNotIn(feature, baseline)
+        self.reset_log()
+        result = self.launch(env={"SBX_JAVA": "1", "SBX_DOTNET": "1", "SBX_PERSISTENT_CACHE": "1", "SBX_AUTO_PORTS": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        provision = self.operation(["env", "run"])["argv"]
+        self.assertEqual(provision[provision.index("--name") + 1], name + "-ports-cache-dotnet-java")
+        self.assertEqual(provision.count(feature), 1)
+        self.reset_log()
+        self.assert_no_launch(self.launch(env={"SBX_JAVA": "yes"}))
 
     def test_dotnet_opt_in_uses_separate_sandbox(self):
         feature = str(ROOT / "env/features/dotnet.sbxenv.yaml")

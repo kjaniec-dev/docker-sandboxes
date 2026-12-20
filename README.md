@@ -2,11 +2,11 @@
 
 Development environments for Docker Sandboxes and Sandbox Kit **V3**.
 
-The required SBX CLI version is **0.56.0+**, enforced by [the version check](bin/check-sbx-version.py).
+The required SBX CLI version is **0.57.0+**, enforced by [the version check](bin/check-sbx-version.py).
 The minimum also includes the 0.55.2 daemon restart fix preventing sandbox loss.
 Back up sandbox-local state before upgrading or restarting the daemon.
 This security floor includes workspace-copy symlink protection and the published Kits v3 agent transition.
-See the [SBX 0.56.0 upgrade and macOS smoke checklist](docs/upgrade-sbx-0.56.md) and [earlier security migration](docs/upgrade-sbx-0.55.md) before using the updated configuration.
+See the [SBX 0.57.0 upgrade and macOS smoke checklist](docs/upgrade-sbx-0.57.md), including the telemetry opt-out migration and credential-directory mount restrictions. Retain the [0.56 upgrade checks](docs/upgrade-sbx-0.56.md) and [earlier security migration](docs/upgrade-sbx-0.55.md).
 The refreshed Claude, Codex, OpenCode and Antigravity kits request additional optional host access.
 The launcher and smoke refuse these kits unless `browser.enabled=false`, and additionally
 `ssh.agentForwardingEnabled=false` for Codex. These are host-wide settings; no launcher changes them.
@@ -177,6 +177,21 @@ The cache uses a separate sandbox name and guest block volume; it is disabled by
 See the [0.56 migration guide](docs/upgrade-sbx-0.56.md) for JSON status, safe volume cleanup,
 loopback port controls, optional MCP identity and manual macOS acceptance.
 
+## Optional Java 25 LTS development
+
+```bash
+SBX_JAVA=1 codex-sbx
+SBX_JAVA=1 SBX_PERSISTENT_CACHE=1 claude-sbx
+SBX_JAVA=1 SBX_DOTNET=1 codex-sbx
+```
+
+Java 25.0.5.1+2, Maven 3.10.3 and Gradle 9.9.4 are now an opt-in kit.
+The launcher adds the `-java` suffix after the other feature suffixes.
+Only this mixin grants public Maven/Gradle repository HTTPS and exports the project JDK.
+Junie always includes private JVM trust support, independent of the Java SDK flag.
+Existing sandboxes are not automatically recreated; see
+[optional Java migration and acceptance](docs/optional-java.md).
+
 ## Optional .NET 10 LTS development
 
 ```bash
@@ -296,7 +311,7 @@ observations, current evidence limits, removal conditions and probes for these i
 
 ## Developer tools and composition
 
-The shared mixin supplies Java 25, Maven, Gradle, Python/uv, Serena, Go development utilities,
+The shared mixin supplies Python/uv, Serena, Go development utilities,
 pnpm/corepack, Bun/bunx, Playwright CLI/Chromium, and shell/search/database tools.
 It exports tools and their scoped dependencies without replacing the workload's operating system.
 Node, npm, Go and Python fallbacks are enabled only when the workload lacks them; existing runtimes

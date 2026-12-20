@@ -80,7 +80,7 @@ class StatusTests(unittest.TestCase):
                 sbx.identity("sample")
 
     def test_doctor_does_not_emit_raw_diagnostics(self):
-        with patch.object(sbx, "version", return_value={"client": "v0.56.0"}), patch.object(
+        with patch.object(sbx, "version", return_value={"client": "v0.57.0"}), patch.object(
             sbx, "native", side_effect=["false\n", "true\n", "none\n"]
         ), patch.object(sbx, "structured", return_value={"secret": "do-not-export"}):
             result = sbx.doctor()

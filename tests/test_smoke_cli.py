@@ -38,7 +38,7 @@ state = json.loads(path.read_text())
 name = "smoke-personal-codex-0123456789"
 scenario = os.environ.get("SBX_TEST_SCENARIO", "normal")
 if args == ["version", "--json"]:
-    print(os.environ.get("SBX_TEST_VERSION") or json.dumps({"client": {"version": "v0.56.0"}}))
+    print(os.environ.get("SBX_TEST_VERSION") or json.dumps({"client": {"version": "v0.57.0"}}))
     sys.exit(0)
 if args[:2] == ["settings", "get"]:
     setting = {"browser.enabled": "SBX_TEST_BROWSER", "ssh.agentForwardingEnabled": "SBX_TEST_SSH", "secret.allowPlaintextHTTP": "SBX_TEST_PLAINTEXT"}[args[2]]
@@ -123,7 +123,7 @@ path.write_text(json.dumps(state))
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_PERSISTENT_CACHE", "SBX_SMOKE_DAEMON_LOGS", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT"):
+        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_JAVA", "SBX_PERSISTENT_CACHE", "SBX_SMOKE_DAEMON_LOGS", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT"):
             self.environ.pop(key, None)
         self.environ.update(
             HOME=str(self.base / "home"),
@@ -187,6 +187,30 @@ path.write_text(json.dumps(state))
         for call in self.calls():
             if call[:2] in (["env", "run"], ["env", "rm"]):
                 self.assertEqual(call.count(feature), 1, call)
+
+    def test_java_opt_in_composes_and_checks_each_stage(self):
+        result = self.run_smoke(SBX_JAVA="1", SBX_DOTNET="1", SBX_PERSISTENT_CACHE="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        feature = str(ROOT / "env/features/java.sbxenv.yaml")
+        for call in self.calls():
+            if call[:2] in (["env", "run"], ["env", "rm"]):
+                self.assertEqual(call.count(feature), 1, call)
+            if call[:2] == ["exec", "-i"]:
+                self.assertEqual(call[-5], "1")
+
+    def test_java_disabled_and_invalid(self):
+        result = self.run_smoke(SBX_JAVA="0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        feature = str(ROOT / "env/features/java.sbxenv.yaml")
+        for call in self.calls():
+            self.assertNotIn(feature, call)
+            if call[:2] == ["exec", "-i"]:
+                self.assertEqual(call[-5], "0")
+
+    def test_invalid_java_opt_in_never_provisions(self):
+        result = self.run_smoke(SBX_JAVA="yes")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(any(call[:2] == ["env", "run"] for call in self.calls()))
 
     def test_dotnet_opt_in_composes_and_checks_each_stage(self):
         result = self.run_smoke(SBX_DOTNET="1", SBX_PERSISTENT_CACHE="1")
@@ -336,12 +360,12 @@ path.write_text(json.dumps(state))
                 self.assertFalse(Path(json.loads(self.state.read_text())["workspace"]).exists())
 
     def test_versions_below_the_floor_never_touch_sandboxes(self):
-        for version in ("v0.49.2", "v0.50.0", "v0.50.1", "v0.51.0", "v0.53.0", "v0.54.0", "v0.54.1", "v0.55.0", "v0.55.1", "v0.55.2", "v0.55.3", "v0.56.0-rc2", "v0.55.2-rc2", "v0.55.0-rc4"):
+        for version in ("v0.49.2", "v0.50.0", "v0.50.1", "v0.51.0", "v0.53.0", "v0.54.0", "v0.54.1", "v0.55.0", "v0.55.1", "v0.55.2", "v0.55.3", "v0.56.0", "v0.56.1", "v0.57.0-rc5", "v0.56.0-rc2", "v0.55.2-rc2", "v0.55.0-rc4"):
             with self.subTest(version=version):
                 self.log.unlink(missing_ok=True)
                 result = self.run_smoke(SBX_TEST_VERSION=json.dumps({"client": {"version": version}}))
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("Docker Sandboxes 0.56.0+ is required", result.stderr)
+                self.assertIn("Docker Sandboxes 0.57.0+ is required", result.stderr)
                 self.assertEqual(self.raw_calls(), [["version", "--json"]])
 
     def test_occupied_name_never_removes_existing_sandbox(self):

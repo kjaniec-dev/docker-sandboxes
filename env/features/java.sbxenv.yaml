@@ -1,0 +1,7 @@
+# Optional Java project toolchain; separate sandbox identity selected by launcher.
+schemaVersion: "1"
+kits:
+  - ../../mixins/java
+env:
+  JAVA_HOME: /opt/sbx-java/jdk
+  JAVA25_HOME: /opt/sbx-java/jdk

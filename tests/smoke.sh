@@ -12,7 +12,7 @@ case "$profile:$agent" in
   personal:claude|personal:codex|personal:opencode|personal:antigravity|personal:junie|client:claude|client:copilot) ;;
   *) echo "usage: SBX_PROFILE=<personal|client> $0 <agent>" >&2; exit 2 ;;
 esac
-command -v sbx >/dev/null || { echo "smoke: SBX 0.56.0+ is required" >&2; exit 1; }
+command -v sbx >/dev/null || { echo "smoke: SBX 0.57.0+ is required" >&2; exit 1; }
 sbx version --json | python3 "$ROOT/bin/check-sbx-version.py"
 python3 "$ROOT/bin/check-kit-host-policy.py" "$agent"
 export SBX_KIT_BUILDER="${SBX_KIT_BUILDER-sandbox}"
@@ -23,6 +23,10 @@ fi
 case "${SBX_AUTO_PORTS-0}" in
   0|1) ;;
   *) echo "smoke: SBX_AUTO_PORTS must be 0 or 1" >&2; exit 2 ;;
+esac
+case "${SBX_JAVA-0}" in
+  0|1) ;;
+  *) echo "smoke: SBX_JAVA must be 0 or 1" >&2; exit 2 ;;
 esac
 case "${SBX_DOTNET-0}" in
   0|1) ;;
@@ -50,6 +54,9 @@ if [[ "${SBX_PERSISTENT_CACHE-0}" == 1 ]]; then
 fi
 if [[ "${SBX_DOTNET-0}" == 1 ]]; then
   files+=("$ROOT/env/features/dotnet.sbxenv.yaml")
+fi
+if [[ "${SBX_JAVA-0}" == 1 ]]; then
+  files+=("$ROOT/env/features/java.sbxenv.yaml")
 fi
 [[ ! -f "$config_root/$profile.sbxenv.yaml" ]] || files+=("$config_root/$profile.sbxenv.yaml")
 args=(--name "$name" --env-arg "workspace=$repo")
@@ -130,7 +137,7 @@ check() {
     check_args=(env exec -i "${args[@]}" --env "ANTHROPIC_AUTH_TOKEN=$vertex_placeholder" "${files[@]}" --)
   fi
   local status=0
-  sbx "${check_args[@]}" /opt/sbx-dev/serena/bin/python - "$agent" "$repo" "${SBX_DOTNET-0}" "${SBX_PERSISTENT_CACHE-0}" "$stage" "$name" \
+  sbx "${check_args[@]}" /opt/sbx-dev/serena/bin/python - "$agent" "$repo" "${SBX_JAVA-0}" "${SBX_DOTNET-0}" "${SBX_PERSISTENT_CACHE-0}" "$stage" "$name" \
     < "$ROOT/tests/smoke-check.py" >"$logs/$stage-check.log" 2>&1 || status=$?
   [[ "$status" == 0 ]] || exec_failed "$stage" "infrastructure check" "$status"
   if [[ "${SBX_SMOKE_MODEL:-0}" == 1 ]]; then
