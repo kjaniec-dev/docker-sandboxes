@@ -53,10 +53,16 @@ RUN mkdir -p /opt/sbx-dev/bin /opt/sbx-dev/python315 \
  && /opt/sbx-dev/bin/uv pip install --python /opt/sbx-dev/serena/bin/python serena-agent==2.1.0 \
  && test "$(/opt/sbx-dev/serena/bin/python --version)" = "Python 3.14.11" \
  && /opt/sbx-dev/serena/bin/serena --help >/dev/null
-RUN npm install -g pnpm@12.29.0 corepack@0.37.0 @playwright/cli@0.1.26 bun@1.4.5 \
- && node /opt/sbx-dev/npm/lib/node_modules/@playwright/cli/node_modules/playwright/cli.js install chromium \
+# Keep native pnpm separate from Corepack's generated shims.
+RUN npm install -g corepack@0.37.0 @playwright/cli@0.1.26 bun@1.4.5 \
+ && /opt/sbx-dev/npm/bin/corepack disable --install-directory /opt/sbx-dev/npm/bin pnpm \
+ && npm install -g pnpm@12.29.0 \
+ && pnpm_bin="$(readlink -f /opt/sbx-dev/npm/bin/pnpm)" \
+ && printf 'pnpm executable: %s\n' "$pnpm_bin" \
+ && printf '%s\n' "$pnpm_bin" | grep -q '^/opt/sbx-dev/npm/lib/node_modules/pnpm/' \
  && test "$(/opt/sbx-dev/npm/bin/pnpm --version)" = 12.29.0 \
  && test "$(/opt/sbx-dev/npm/bin/corepack --version)" = 0.37.0 \
+ && node /opt/sbx-dev/npm/lib/node_modules/@playwright/cli/node_modules/playwright/cli.js install chromium \
  && /opt/sbx-dev/npm/bin/playwright-cli --help >/dev/null \
  && npm cache clean --force
 # Pin Go tools to known versions and use the selected base toolchain without auto-downloading another.
