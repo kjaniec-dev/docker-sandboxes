@@ -10,6 +10,31 @@ import subprocess
 import sys
 import time
 
+from audit_support import is_link
+from host_tools import executable
+
+
+def routed_path(value, directory):
+    target = Path(value)
+    if os.name == "nt" and (target.drive or target.root) and not target.is_absolute():
+        raise UnsafeMetadata(f"{directory}: ambiguous Windows routing path")
+    return target if target.is_absolute() else directory / target
+
+
+def routing_text(path):
+    return path.read_text(encoding="utf-8" if os.name == "nt" else None)
+
+
+def safe_windows_root(root):
+    if os.name == "nt":
+        regular(root, directory=True)
+        if root.resolve(strict=True) != root or not re.fullmatch(r"[A-Za-z]:", root.drive):
+            raise UnsafeMetadata(f"{root}: workspace is not a canonical local Windows path")
+
+
+def metadata_name(name):
+    return name.lower() if os.name == "nt" else name
+
 
 class UnsafeMetadata(Exception):
     pass
@@ -17,7 +42,7 @@ class UnsafeMetadata(Exception):
 
 def regular(path, directory=False):
     mode = path.lstat().st_mode
-    if not (stat.S_ISDIR(mode) if directory else stat.S_ISREG(mode)):
+    if is_link(path) or not (stat.S_ISDIR(mode) if directory else stat.S_ISREG(mode)):
         raise UnsafeMetadata(f"{path}: expected a real {'directory' if directory else 'file'}")
 
 
@@ -37,7 +62,7 @@ def command_key(key, value):
     variable = (variable if separator else rest).lower()
     if section == "sendemail" and variable == "smtpserver":
         # git-send-email treats absolute paths as sendmail executables.
-        return value.startswith("/")
+        return Path(value).is_absolute() or value.startswith("/")
     key = key.lower()
     if key.startswith("url.") and REMOTE_HELPER.match(key[4:]):
         return True
@@ -85,8 +110,8 @@ def audit_config(path, root, allow_integrations=False):
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     result = subprocess.run(
-        ["git", "--no-pager", "config", "--null", "--no-includes", "--file", str(path), "--list"],
-        cwd="/", env=env, capture_output=True,
+        [executable("git"), "--no-pager", "config", "--null", "--no-includes", "--file", str(path), "--list"],
+        cwd=Path(sys.executable).resolve().parent, env=env, capture_output=True,
     )
     if result.returncode:
         raise UnsafeMetadata(f"{path}: cannot parse Git configuration")
@@ -105,8 +130,7 @@ def audit_config(path, root, allow_integrations=False):
                 key = "url.<base>." + key.rsplit(".", 1)[-1]
             raise UnsafeMetadata(f"{path}: prohibited setting {ascii(key)}")
         if key.lower() == "core.worktree":
-            target = Path(value)
-            target = target if target.is_absolute() else path.parent / target
+            target = routed_path(value, path.parent)
             if not target.resolve().is_relative_to(root):
                 # An inactive external linked worktree may legitimately record
                 # its checkout path here. Verify both directions without
@@ -114,20 +138,16 @@ def audit_config(path, root, allow_integrations=False):
                 admin = path.parent
                 registry = root / ".git/worktrees"
                 valid = False
-                if path.name == "config.worktree" and admin.parent == registry:
+                if metadata_name(path.name) == "config.worktree" and admin.parent == registry:
                     backlink = admin / "gitdir"
                     try:
                         regular(backlink)
-                        linked_marker = Path(backlink.read_text().strip())
-                        if not linked_marker.is_absolute():
-                            linked_marker = admin / linked_marker
+                        linked_marker = routed_path(routing_text(backlink).strip(), admin)
                         regular(linked_marker)
-                        linked_text = linked_marker.read_text()
+                        linked_text = routing_text(linked_marker)
                         if linked_text.startswith("gitdir: "):
-                            linked_admin = Path(linked_text[len("gitdir: "):].removesuffix("\n"))
-                            if not linked_admin.is_absolute():
-                                linked_admin = linked_marker.parent / linked_admin
-                            valid = (linked_marker.name == ".git" and
+                            linked_admin = routed_path(linked_text[len("gitdir: "):].removesuffix("\n"), linked_marker.parent)
+                            valid = (metadata_name(linked_marker.name) == ".git" and
                                      linked_marker.parent.resolve() == target.resolve() and
                                      linked_admin.resolve() == admin.resolve())
                     except OSError:
@@ -157,14 +177,14 @@ def audit_worktrees(root, allow_integrations=False):
             children = sorted(entries, key=lambda entry: entry.name)
         for entry in children:
             path = Path(entry.path)
-            if entry.name.startswith(".git.sbx-quarantine-"):
+            if metadata_name(entry.name).startswith(".git.sbx-quarantine-"):
                 raise UnsafeMetadata(f"{path}: {QUARANTINE_RECOVERY}")
-            if entry.is_symlink():
+            if entry.is_symlink() or (os.name == "nt" and is_link(path)):
                 if inside_repository:
                     # Source symlinks are ordinary checkout content; never follow them.
                     continue
                 raise UnsafeMetadata(f"{path}: symlink in .worktrees")
-            if path.name == ".git":
+            if metadata_name(path.name) == ".git":
                 if inside_repository:
                     # This repository's metadata was audited before entering its sources.
                     continue
@@ -173,16 +193,15 @@ def audit_worktrees(root, allow_integrations=False):
                 continue
             marker = path / ".git"
             if os.path.lexists(marker):
-                if stat.S_ISDIR(marker.lstat().st_mode):
+                if not is_link(marker) and stat.S_ISDIR(marker.lstat().st_mode):
                     audit(path, scan_worktrees=False, allow_integrations=allow_integrations)
                     pending.append((path, path, True))
                     continue
                 regular(marker)
-                text = marker.read_text()
+                text = routing_text(marker)
                 if not text.startswith("gitdir: ") or "\n" in text.strip():
                     raise UnsafeMetadata(f"{marker}: malformed worktree link")
-                target = Path(text[len("gitdir: "):].strip())
-                target = target if target.is_absolute() else path / target
+                target = routed_path(text[len("gitdir: "):].strip(), path)
                 regular(target, directory=True)
                 if target.parent.resolve() != (owner / ".git" / "worktrees").resolve():
                     raise UnsafeMetadata(f"{marker}: worktree link does not point into the repository's worktree registry")
@@ -199,7 +218,7 @@ def audit_hooks(directory):
     while pending:
         current = pending.pop()
         for hook in sorted(current.iterdir()):
-            if hook.is_symlink():
+            if is_link(hook):
                 raise UnsafeMetadata(f"{hook}: metadata symlink")
             if hook.is_dir():
                 # Git executes files directly under hooks, not saved subdirectories.
@@ -212,6 +231,7 @@ def audit_hooks(directory):
 
 
 def audit(root, expected_identity=None, scan_worktrees=True, allow_integrations=False):
+    safe_windows_root(root)
     metadata = root / ".git"
     regular(metadata, directory=True)
     info = metadata.stat()
@@ -233,33 +253,35 @@ def audit(root, expected_identity=None, scan_worktrees=True, allow_integrations=
         visited.add(directory_identity)
         metadata_root = directory == metadata or ((directory / "config").is_file() and (directory / "HEAD").is_file())
         for path in sorted(directory.iterdir()):
-            if metadata_root and path.name in {"objects", "refs", "logs", "lfs"}:
+            name = metadata_name(path.name)
+            if os.name == "nt" and is_link(path):
+                raise UnsafeMetadata(f"{path}: metadata reparse point")
+            if metadata_root and name in {"objects", "refs", "logs", "lfs"}:
                 continue
-            if path.name in {"config", "config.worktree"}:
+            if name in {"config", "config.worktree"}:
                 audit_config(path, root, allow_integrations=allow_integrations)
-            elif path.name == "hooks":
+            elif name == "hooks":
                 if not allow_integrations:
                     audit_hooks(path)
-            elif path.name in {"commondir", "gitdir"}:
+            elif name in {"commondir", "gitdir"}:
                 regular(path)
-                if path.name == "gitdir" and path.parent.parent.name == "worktrees":
+                if name == "gitdir" and metadata_name(path.parent.parent.name) == "worktrees":
                     # worktrees/<id>/gitdir points BACK to a linked checkout's
                     # .git file, which may be external or temporarily unavailable.
                     # Never read or traverse that external backpointer target.
                     continue
-                routing = path.read_text().strip()
-                if path.name == "commondir" and not routing:
+                routing = routing_text(path).strip()
+                if name == "commondir" and not routing:
                     raise UnsafeMetadata(f"{path}: stale commondir target (empty routing file)")
-                target = Path(routing)
-                target = target if target.is_absolute() else path.parent / target
-                if path.name == "commondir" and not target.is_dir():
+                target = routed_path(routing, path.parent)
+                if name == "commondir" and not target.is_dir():
                     raise UnsafeMetadata(f"{path}: stale commondir target (missing or not a directory)")
-                boundary = metadata if path.name == "commondir" else root
-                if (path.name == "commondir" and path.parent == metadata) or not target.resolve().is_relative_to(boundary):
+                boundary = metadata if name == "commondir" else root
+                if (name == "commondir" and path.parent == metadata) or not target.resolve().is_relative_to(boundary):
                     raise UnsafeMetadata(f"{path}: Git metadata routing escapes the workspace")
-                if path.name == "commondir":
+                if name == "commondir":
                     pending.append(target.resolve())
-            elif path.is_symlink():
+            elif is_link(path):
                 raise UnsafeMetadata(f"{path}: metadata symlink")
             elif path.is_dir():
                 pending.append(path)
@@ -270,6 +292,7 @@ def audit(root, expected_identity=None, scan_worktrees=True, allow_integrations=
 
 def quarantine(root):
     """Hide unsafe metadata from host Git and prompts without deleting anything."""
+    safe_windows_root(root)
     suffix = f".git.sbx-quarantine-{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}-{os.getpid()}"
     errors = []
     moved = set()
@@ -290,9 +313,9 @@ def quarantine(root):
             # Protect the main repository first, even if descendant discovery fails.
             children = [root / ".worktrees"] if directory == root else directory.iterdir()
             for path in children:
-                if path.name == ".git" or path in moved:
+                if metadata_name(path.name) == ".git" or path in moved:
                     continue
-                if not path.is_symlink() and path.is_dir():
+                if not is_link(path) and path.is_dir():
                     pending.append(path)
         except OSError as error:
             errors.append(str(error))
@@ -301,26 +324,26 @@ def quarantine(root):
 
 
 def discover(allow_linked=False):
-    for path in (Path.cwd(), *Path.cwd().parents):
+    cwd = Path.cwd().resolve() if os.name == "nt" else Path.cwd()
+    for path in (cwd, *cwd.parents):
         if any(path.glob(".git.sbx-quarantine-*")):
             raise UnsafeMetadata(f"{path}: {QUARANTINE_RECOVERY}")
-        if (path / ".git").exists() or (path / ".git").is_symlink():
+        if os.path.lexists(path / ".git"):
             marker = path / ".git"
-            if marker.is_symlink():
+            if is_link(marker):
                 raise UnsafeMetadata(f"{marker}: metadata symlink")
             if marker.is_dir():
                 return path, path
             if not allow_linked:
                 raise UnsafeMetadata("linked worktree: launch from the main Git checkout")
             regular(marker)
-            text = marker.read_text()
+            text = routing_text(marker)
             if not text.startswith("gitdir: ") or "\n" in text.strip():
                 raise UnsafeMetadata(f"{marker}: malformed worktree link")
-            target = Path(text[len("gitdir: "):].strip())
-            target = target if target.is_absolute() else path / target
+            target = routed_path(text[len("gitdir: "):].strip(), path)
             regular(target, directory=True)
             target = target.resolve()
-            if target.parent.name != "worktrees" or target.parent.parent.name != ".git":
+            if metadata_name(target.parent.name) != "worktrees" or metadata_name(target.parent.parent.name) != ".git":
                 raise UnsafeMetadata(f"{marker}: worktree link does not point into a main Git registry")
             root = target.parent.parent.parent
             regular(root / ".git", directory=True)
@@ -328,9 +351,7 @@ def discover(allow_linked=False):
                 raise UnsafeMetadata("linked worktree must be inside the main checkout's .worktrees directory")
             backpointer = target / "gitdir"
             regular(backpointer)
-            backlink = Path(backpointer.read_text().strip())
-            if not backlink.is_absolute():
-                backlink = target / backlink
+            backlink = routed_path(routing_text(backpointer).strip(), target)
             if backlink.resolve() != marker.resolve():
                 raise UnsafeMetadata(f"{marker}: worktree registry backpointer does not match")
             return root, path

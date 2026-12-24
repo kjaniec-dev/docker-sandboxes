@@ -3,6 +3,8 @@ import os
 import subprocess
 import sys
 
+from host_tools import executable
+
 
 def main():
     agent = sys.argv[1]
@@ -14,7 +16,7 @@ def main():
     for setting, required in settings:
         try:
             value = subprocess.check_output(
-                ["sbx", "settings", "get", setting], text=True, timeout=15,
+                [executable("sbx"), "settings", "get", setting], text=True, timeout=15,
             ).strip()
         except (OSError, subprocess.SubprocessError):
             sys.exit(f"sbx: cannot verify {setting}; refusing launch")

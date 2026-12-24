@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Shared host launcher for native SBX on Unix and Windows."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+
+from host_tools import executable
+from audit_support import is_link
+
+ROOT = Path(__file__).resolve().parents[1]
+WINDOWS = os.name == "nt"
+PERSONAL = {"claude", "codex", "opencode", "antigravity", "junie"}
+CLIENT = {"claude", "copilot"}
+FEATURES = (
+    ("SBX_AUTO_PORTS", "auto-ports", "-ports"),
+    ("SBX_PERSISTENT_CACHE", "persistent-cache", "-cache"),
+    ("SBX_DOTNET", "dotnet", "-dotnet"),
+    ("SBX_JAVA", "java", "-java"),
+)
+
+
+class LaunchError(Exception):
+    def __init__(self, message, status=2):
+        super().__init__(message)
+        self.status = status
+
+
+def inform(message):
+    print(f"sbx-dev: {message}", file=sys.stderr, flush=True)
+
+
+def python_command(path, *args):
+    # Preserve the Unix Python PATH contract. PowerShell uses the same native
+    # interpreter for launcher and helpers rather than resolving an alias.
+    return [sys.executable if WINDOWS else "python3", str(ROOT / path), *map(str, args)]
+
+
+def checked_output(argv):
+    return subprocess.check_output(argv, text=True, encoding="utf-8").rstrip("\r\n")
+
+
+def flag(key):
+    value = os.environ.get(key, "0")
+    if value not in {"0", "1"}:
+        raise LaunchError(f"{key} must be 0 or 1")
+    return value == "1"
+
+
+class Session:
+    def __init__(self, sbx, policy, repo, identity):
+        self.sbx, self.policy, self.repo, self.identity = sbx, policy, repo, identity
+        self.name = None
+        self.started = False
+        self.child = None
+        self.interrupted = None
+        self.handlers = {}
+
+    def on_signal(self, number, _frame):
+        self.interrupted = number
+        if self.child is not None and not WINDOWS:
+            # Unix traps can target the launcher alone. On Windows the console
+            # delivers Ctrl+C/Ctrl+Break to the attached native child directly;
+            # never emulate it with TerminateProcess or a second console event.
+            try:
+                self.child.send_signal(number)
+            except ProcessLookupError:
+                pass
+
+    def install_handlers(self):
+        for number in (signal.SIGINT, signal.SIGTERM, *([signal.SIGBREAK] if WINDOWS else [])):
+            self.handlers[number] = signal.signal(number, self.on_signal)
+
+    def restore_handlers(self):
+        for number, handler in self.handlers.items():
+            signal.signal(number, handler)
+
+    def checkpoint(self):
+        if self.interrupted is not None:
+            raise LaunchError("interrupted", 128 + self.interrupted)
+
+    def run(self, *args, capture=False, check=True):
+        self.checkpoint()
+        self.child = subprocess.Popen(
+            [self.sbx, *args], stdout=subprocess.PIPE if capture else None,
+            text=capture, encoding="utf-8" if capture else None,
+        )
+        try:
+            # A signal can arrive between Popen and assignment.
+            if self.interrupted is not None and not WINDOWS:
+                try:
+                    self.child.send_signal(self.interrupted)
+                except ProcessLookupError:
+                    pass
+            if capture:
+                output, _ = self.child.communicate()
+            else:
+                self.child.wait()
+                output = None
+            code = self.child.returncode
+        finally:
+            # Our signal handlers do not raise: never audit before child exit.
+            if self.child.poll() is None:
+                self.child.wait()
+            self.child = None
+        if not WINDOWS and code < 0:
+            code = 128 - code
+        if WINDOWS and code in {0xC000013A, -1073741510}:
+            code = 130
+        if check and code:
+            raise subprocess.CalledProcessError(code, [self.sbx, *args])
+        return output if capture else code
+
+    def postflight(self, status):
+        inform("checking Git metadata after session…")
+        try:
+            audit = subprocess.run(python_command("bin/audit-git.py", self.policy, self.repo, self.identity))
+            audit_status = audit.returncode
+        except OSError as error:
+            inform(f"cannot run postflight audit: {error}")
+            audit_status = 3
+        if audit_status and self.started:
+            try:
+                stopped = subprocess.run([self.sbx, "stop", self.name], stdout=subprocess.DEVNULL,
+                                         stderr=subprocess.DEVNULL, check=False)
+                if stopped.returncode:
+                    inform(f"could not confirm sandbox {self.name} stopped; stop it manually before recovery")
+            except OSError as error:
+                inform(f"cannot stop sandbox: {error}")
+            try:
+                quarantined = subprocess.run(
+                    python_command("bin/audit-git.py", self.policy, "--quarantine", self.repo),
+                    stdout=subprocess.PIPE, text=True, encoding="utf-8", check=False,
+                )
+                if quarantined.returncode:
+                    inform("quarantine incomplete; do not use host Git until metadata is inspected")
+                if quarantined.stdout:
+                    inform(f"Git metadata moved to:\n{quarantined.stdout.rstrip()}\n"
+                           "Inspect it with trusted tools, then restore each entry to .git")
+            except OSError as error:
+                inform(f"cannot quarantine metadata: {error}")
+        return status or audit_status
+
+
+def worktrees_guard(repo, git):
+    worktrees = repo / ".worktrees"
+    if is_link(worktrees):
+        raise LaunchError(".worktrees/ must be an untracked directory inside the repository", 3)
+    command = [git, "-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}", "-C", str(repo)]
+    tracked = subprocess.run([*command, "ls-files", "--", ".worktrees"], capture_output=True)
+    if tracked.returncode or tracked.stdout:
+        raise LaunchError(".worktrees/ must be an untracked directory inside the repository", 3)
+    ignored = subprocess.run([*command, "check-ignore", "-q", "--", ".worktrees/.sbx-ignore-probe"])
+    if ignored.returncode:
+        raise LaunchError(".worktrees/ must be ignored by Git before launching", 3)
+    worktrees.mkdir(exist_ok=True)
+    if is_link(worktrees) or not worktrees.is_dir():
+        raise LaunchError(".worktrees/ must be a real directory inside the repository", 3)
+
+
+def launch(session, agent, profile, config, workdir, argv, git):
+    repo = session.repo
+    worktrees_guard(repo, git)
+    slug = re.sub(r"[^a-z0-9.-]+", "-", re.sub(r"[A-Z]", lambda m: m[0].lower(), repo.name).replace("_", "-")).strip("-") or "project"
+    if WINDOWS:
+        slug = re.sub(r"[^a-z0-9-]+", "-", slug).strip("-") or "project"
+    identity_path = os.path.normcase(str(repo)) if WINDOWS else str(repo)
+    digest = hashlib.sha256(os.fsencode(identity_path)).hexdigest()[:8]
+    prefix = f"client-{agent}" if profile == "client" else agent
+    name = f"{prefix}-{slug}-{digest}"
+    if profile == "personal" and agent == "codex":
+        name += "-kit"
+    agent_env = ROOT / f"env/{profile}/{agent}.sbxenv.yaml"
+    if not agent_env.is_file():
+        raise LaunchError(f"missing environment: {agent_env}")
+    files = [str(agent_env), str(ROOT / "env/common.sbxenv.yaml")]
+    for key, feature, suffix in FEATURES:
+        if flag(key):
+            files.append(str(ROOT / f"env/features/{feature}.sbxenv.yaml"))
+            name += suffix
+    overlay = config / f"{profile}.sbxenv.yaml"
+    if overlay.is_file():
+        files.append(str(overlay))
+    args = ["--env-arg", f"workspace={repo}"]
+    if WINDOWS:
+        # Native SBX limits names to 63 ASCII characters. Do not truncate Unix
+        # names (that would change existing sandbox identities).
+        suffix = name[len(prefix) + len(slug) + 1:]
+        slug = slug[:63 - len(prefix) - 1 - len(suffix)].rstrip(".-") or "p"
+        name = f"{prefix}-{slug}{suffix}"
+    if profile == "client" and agent == "claude":
+        for key, arg in (("ANTHROPIC_VERTEX_PROJECT_ID", "vertexProject"), ("CLOUD_ML_REGION", "vertexRegion")):
+            value = os.environ.get(key)
+            if not value:
+                raise LaunchError(f"Set {key} for client Claude Vertex")
+            args += ["--env-arg", f"{arg}={value}"]
+    progress = ["--no-progress"] if flag("SBX_NO_PROGRESS") else []
+    session.name = name
+    session.checkpoint()
+    session.started = True
+    session.run("env", "run", *files, "--name", name, "--detach", *args)
+    if session.run("mcp", "load", "context7", "--sandbox", name, check=False):
+        inform("failed to attach Context7; check 'sbx mcp inspect context7' and 'sbx mcp auth status context7'.")
+        inform("if unregistered, register it once with 'sbx mcp add context7 --url https://mcp.context7.com/mcp'.")
+        return 1
+    work = []
+    if workdir != repo:
+        work = ["--workdir", workdir.relative_to(repo).as_posix() if WINDOWS else str(workdir)]
+    if agent == "junie" or (profile == "client" and agent == "claude"):
+        session.checkpoint()
+        if agent == "junie":
+            if not any(a in {"--brave", "--no-brave"} or a.startswith("--brave=") for a in argv):
+                argv = ["--brave", *argv]
+            placeholder = checked_output(python_command("workloads/junie-dev/token-placeholder.py", name))
+            variable = f"JUNIE_API_KEY={placeholder}"
+            agent_args = ["junie", *argv]
+        else:
+            placeholder = checked_output(python_command("workloads/claude-dev/token-placeholder.py", name, os.environ["CLOUD_ML_REGION"]))
+            variable = f"ANTHROPIC_AUTH_TOKEN={placeholder}"
+            agent_args = ["claude", "--dangerously-skip-permissions", *argv]
+        if WINDOWS and work:
+            # env exec uses an absolute guest working directory. Query the
+            # actual default workspace; never guess a drive-to-Linux mapping.
+            guest = session.run("exec", name, "pwd", capture=True).strip()
+            if not guest.startswith("/") or "\n" in guest or "\r" in guest:
+                raise LaunchError("cannot determine sandbox workspace directory", 3)
+            work[1] = guest.rstrip("/") + "/" + work[1]
+        tty = ["-it"] if sys.stdin.isatty() and sys.stdout.isatty() else []
+        return session.run("env", "exec", "--name", name, *args, "--env", variable,
+                           *progress, *work, *tty, *files, "--", *agent_args)
+    return session.run("run", "--name", name, *progress, *work, *(["--", *argv] if argv else []))
+
+
+def main(argv):
+    try:
+        if not argv:
+            raise LaunchError("usage: sbx-dev <claude|codex|opencode|antigravity|junie|copilot> [agent args...]")
+        agent, *agent_args = argv
+        home = Path(os.environ.get("HOME") or Path.home())
+        config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "docker-sandboxes"
+        profile = os.environ.get("SBX_PROFILE")
+        if not profile and (config / "profile").is_file():
+            profile = re.sub(r"\s+", "", (config / "profile").read_text())
+        profile = profile or "personal"
+        if WINDOWS and profile != "personal":
+            raise LaunchError("native Windows currently supports only the personal profile")
+        if agent not in {"personal": PERSONAL, "client": CLIENT}.get(profile, ()):
+            raise LaunchError(f"agent '{agent}' is not enabled in profile '{profile}'")
+        policy = {"compatible": "--allow-integrations", "strict": "--strict"}.get(os.environ.get("SBX_GIT_AUDIT") or "compatible")
+        if not policy:
+            raise LaunchError("SBX_GIT_AUDIT must be compatible or strict")
+        if WINDOWS:
+            os.environ["PYTHONIOENCODING"] = "utf-8"
+        sbx, git = executable("sbx"), executable("git")
+        version = subprocess.check_output([sbx, "version", "--json"])
+        subprocess.run(python_command("bin/check-sbx-version.py"), input=version, check=True)
+        subprocess.run(python_command("bin/check-kit-host-policy.py", agent), check=True)
+        os.environ.setdefault("SBX_KIT_BUILDER", "sandbox")
+        inform("checking Git metadata before launch…")
+        root, identity, work = json.loads(checked_output(python_command("bin/audit-git.py", policy, "--discover-launch")))
+        repo, workdir = Path(root), Path(work)
+        if WINDOWS:
+            if not re.fullmatch(r"[A-Za-z]:", repo.drive):
+                raise LaunchError("use a local Windows drive, not UNC/WSL paths", 3)
+            if any(path.is_relative_to(repo) for path in (ROOT, Path(sbx).resolve(), Path(git).resolve(), Path(sys.executable).resolve(), config.resolve())):
+                raise LaunchError("launcher, configuration and host executables must be outside the sandbox workspace", 3)
+        session = Session(sbx, policy, repo, identity)
+        session.install_handlers()
+        status = 1
+        try:
+            status = launch(session, agent, profile, config, workdir, agent_args, git)
+        except LaunchError as error:
+            inform(error)
+            status = error.status
+        except subprocess.CalledProcessError as error:
+            status = error.returncode
+        except (OSError, ValueError) as error:
+            inform(error)
+        finally:
+            try:
+                status = session.postflight(status)
+            finally:
+                session.restore_handlers()
+        return status
+    except LaunchError as error:
+        inform(error)
+        return error.status
+    except subprocess.CalledProcessError as error:
+        return error.returncode
+    except (OSError, ValueError) as error:
+        inform(error)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

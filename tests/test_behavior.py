@@ -64,7 +64,7 @@ if stage == os.environ.get("SBX_TEST_MUTATION_STAGE"):
         target.write_text(value)
     if os.environ.get("SBX_TEST_SIGNAL"):
         os.kill(os.getppid(), getattr(signal, os.environ["SBX_TEST_SIGNAL"]))
-with open(os.environ["SBX_TEST_LOG"], "a") as stream:
+with open(os.environ["SBX_TEST_LOG"], "a", encoding="utf-8") as stream:
     stream.write(json.dumps({"argv": args, "builder": os.environ.get("SBX_KIT_BUILDER")}) + "\\n")
 if args == ["version", "--json"]:
     print(os.environ.get("SBX_TEST_VERSION", json.dumps({
@@ -100,6 +100,8 @@ elif args[:1] == ["run"]:
         from pathlib import Path
         Path(os.environ["SBX_TEST_STDIN_LOG"]).write_text(sys.stdin.read())
     sys.exit(int(os.environ.get("SBX_TEST_RUN_EXIT", "0")))
+elif args[:1] == ["exec"] and args[-1:] == ["pwd"]:
+    print("/guest/project")
 elif args[:1] == ["stop"]:
     pass
 elif args[:1] != ["run"]:
