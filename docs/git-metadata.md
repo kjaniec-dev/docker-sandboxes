@@ -27,15 +27,13 @@ administrative routing checks, metadata identity checks, and worktree structure 
 Local includes remain blocked because they can override audited routing settings.
 
 `bin/sbx-dev` calls `bin/audit-git.py` before any repository Git operations and again on shell exit,
-including failed provisioning, failed agent sessions, INT and TERM. The shell waits for SBX
-instead of replacing itself with `exec`. An unsafe preflight prevents launch; an unsafe postflight
+including failed provisioning, failed agent sessions, INT and TERM. The shared Python supervisor waits for SBX before returning to the shell. An unsafe preflight prevents launch; an unsafe postflight
 fails a successful session. An existing nonzero child exit status is preserved.
 Discovery and metadata identity capture share one preflight audit. While provisioning
 or running SBX, the launcher forwards INT/TERM promptly and waits for the child to
 finish before auditing, including metadata written during child shutdown. A child
 that handles a signal and exits successfully keeps its successful status unless
-the audit fails. The execution helper restores interactive signal dispositions
-that Bash otherwise ignores for asynchronous jobs, and preserves standard input.
+the audit fails. On Unix the supervisor forwards signals to its child and preserves standard input. The Windows console delivers Ctrl+C/Ctrl+Break to attached processes; the supervisor waits for SBX to exit before postflight. Force-closing the terminal or killing the process can bypass this protection. See [Windows setup](windows.md).
 
 When the postflight audit fails, the launcher runs `sbx stop <name>` and renames `.git` to
 `.git.sbx-quarantine-<UTC timestamp>-<pid>`, including the `.git` entries of repositories and linked

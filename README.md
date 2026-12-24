@@ -21,7 +21,7 @@ Client: Claude Code through Vertex AI and GitHub Copilot CLI.
 
 Official Docker workloads or agent mixins own launch, authentication and provider network policy.
 One shared `mixins/dev` supplies developer tools, instructions and developer network policy.
-Declarative `env/` files select the composition. Public commands are symlinks to `bin/sbx-dev`.
+Declarative `env/` files select the composition. On Unix, public commands are symlinks to `bin/sbx-dev`; on Windows, PowerShell scripts invoke the same Python launcher. See [native Windows setup](docs/windows.md) for the personal profile.
 
 ## Machine setup
 
