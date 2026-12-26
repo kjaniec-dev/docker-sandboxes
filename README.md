@@ -119,8 +119,11 @@ Names and grouping depth inside `.worktrees/` are unrestricted. Independent repo
 supported too, with the same Git metadata checks as the main checkout.
 All launchers default to `SBX_GIT_AUDIT=compatible`, which trusts repository hooks and Git integrations
 such as Husky and Git LFS. To reject command-valued Git settings and hooks, opt in with
-`SBX_GIT_AUDIT=strict codex-sbx` (or any other launcher). See [Git metadata policy](docs/git-metadata.md)
-for the scope and limits of each mode.
+`SBX_GIT_AUDIT=strict codex-sbx` (or any other launcher). For many large linked worktrees,
+opt in to `SBX_GIT_AUDIT=fast codex-sbx`: it audits registered Git metadata and detects changes
+in known command integrations without walking all worktree source files. It does not discover
+unregistered nested repositories. See [Git metadata policy](docs/git-metadata.md) for the scope,
+security trade-offs, performance check and limits of each mode.
 
 Select a profile using `SBX_PROFILE` or a `profile` file in
 `${XDG_CONFIG_HOME:-$HOME/.config}/docker-sandboxes`. The default is `personal`.

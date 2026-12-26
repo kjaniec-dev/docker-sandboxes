@@ -73,8 +73,9 @@ esac
 git_audit_policy=--allow-integrations
 case "${SBX_GIT_AUDIT:-compatible}" in
   compatible) ;;
+  fast) git_audit_policy=--fast ;;
   strict) git_audit_policy=--strict ;;
-  *) echo "sbx-dev: SBX_GIT_AUDIT must be compatible or strict" >&2; exit 2 ;;
+  *) echo "sbx-dev: SBX_GIT_AUDIT must be compatible, fast or strict" >&2; exit 2 ;;
 esac
 
 command -v sbx >/dev/null 2>&1 || {
@@ -92,7 +93,12 @@ repo_metadata="$(python3 "$ROOT/bin/audit-git.py" "$git_audit_policy" --discover
   IFS= read -r -d '' repo_root
   IFS= read -r -d '' repo_metadata_identity
   IFS= read -r -d '' agent_workdir
-} < <(python3 -c 'import json,sys; root,identity,workdir=json.loads(sys.argv[1]); sys.stdout.write(root+"\0"+identity+"\0"+workdir+"\0")' "$repo_metadata")
+  IFS= read -r -d '' repo_integration_snapshot
+} < <(python3 -c 'import json,sys; data=json.loads(sys.argv[1]); sys.stdout.write("\0".join((data+[""])[0:4])+"\0")' "$repo_metadata")
+if [[ "$git_audit_policy" == --fast && -z "$repo_integration_snapshot" ]]; then
+  echo "sbx-dev: fast audit did not return an integration snapshot" >&2
+  exit 3
+fi
 # Keep this shell alive so failed provisioning, agent exits and catchable signals
 # all pass through the same post-session check. This detects unsafe metadata;
 # writable .git remains shared with the host (see docs/git-metadata.md).
@@ -102,7 +108,11 @@ audit_on_exit() {
   local status=$? audit_status=0 quarantined
   trap - EXIT
   echo "sbx-dev: checking Git metadata after session…" >&2
-  python3 "$ROOT/bin/audit-git.py" "$git_audit_policy" "$repo_root" "$repo_metadata_identity" || audit_status=$?
+  if [[ "$git_audit_policy" == --fast ]]; then
+    python3 "$ROOT/bin/audit-git.py" "$git_audit_policy" "$repo_root" "$repo_metadata_identity" "$repo_integration_snapshot" || audit_status=$?
+  else
+    python3 "$ROOT/bin/audit-git.py" "$git_audit_policy" "$repo_root" "$repo_metadata_identity" || audit_status=$?
+  fi
   if [[ "$audit_status" != 0 && "$session_started" == true ]]; then
     # A Git-aware prompt would run planted commands before the warning is read:
     # stop the sandbox and move audited repositories' .git aside.

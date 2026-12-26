@@ -22,9 +22,56 @@ integrations, including commands an agent adds or changes; compatible mode does 
 against that attack. Use it for repositories whose Git integrations you trust.
 
 Set `SBX_GIT_AUDIT=strict` to opt into the command restrictions described below, for example
-`SBX_GIT_AUDIT=strict codex-sbx`. Both modes retain configuration parsing, local-include rejection,
+`SBX_GIT_AUDIT=strict codex-sbx`. The full modes retain configuration parsing, local-include rejection,
 administrative routing checks, metadata identity checks, and worktree structure checks.
 Local includes remain blocked because they can override audited routing settings.
+
+## Fast policy (opt-in)
+
+`SBX_GIT_AUDIT=fast` targets the normal personal workflow with many large linked worktrees.
+It retains the main Git administrative audit, including worktree and submodule metadata,
+configuration parsing, local include and routing rejection, and metadata identity checks.
+It inspects local linked checkout markers from Git's registry without traversing their source trees.
+The launcher additionally retains a SHA-256 snapshot of known command-valued config entries and
+active regular hook files before launch; it compares this on exit. Normal branch, commit and
+non-command config changes do not change the snapshot. Git integrations already present at launch
+are trusted. A new or changed integration fails the session and triggers the existing quarantine
+path; values and hook contents are never printed. This is intentionally more restrictive than
+`compatible` for integrations modified during a session.
+
+Fast checks default hooks and configured hook directories inside the mounted project, including
+relative paths resolved from registered checkouts and their admin directories. Symlinked hook
+files or redirected hook directories fail closed. Hook contents are bounded to 1 MiB per file,
+16 MiB total and at most 1,024 files; exceeding a limit fails closed. Configured paths outside the project are compared
+as configuration but their files are not inspected. A command-bearing script referenced indirectly
+by an unchanged integration is not covered. The snapshot is per launch, not a persistent trust
+baseline. It does not prevent concurrent host Git from using changed metadata or detect a change
+that is reverted before postflight, nor establish that a pre-existing integration is trustworthy.
+
+**Scope trade-off:** unlike `compatible` and `strict`, Fast does not discover independent or bare
+repositories, unregistered `.git` markers, or quarantine directories hidden deep in arbitrary
+`.worktrees/` source paths. Existing or new independent repositories need a full audit. The legacy
+full modes retain their existing policy and are not changed. If isolation is required rather than
+detection, use Docker's native [clone mode](https://docs.docker.com/sandboxes/security/isolation/#clone-mode)
+where the agent does not write the host checkout. Direct mount remains necessary for edits visible
+immediately to a host IDE or game editor.
+
+Try Fast explicitly before adopting it in your shell configuration. Measure only the audit, with
+no agent launched, from the project checkout with the trusted launcher on PATH (replace the helper
+path with your trusted checkout location):
+
+```bash
+# Current full compatible audit vs fast preflight. Both are read-only.
+time python3 /trusted/path/to/bin/audit-git.py --allow-integrations --discover-launch >/dev/null
+time python3 /trusted/path/to/bin/audit-git.py --fast --discover-launch >/dev/null
+```
+
+A reproducible, disposable benchmark is `python3 tests/benchmark-git-audit.py`; it creates
+24 linked worktrees and 42,000 fixture files by default, then times five pre/postflight pairs per
+mode without launching an agent. The target is under three seconds on the normal workstation,
+not a hard timeout that would skip checks. The default remains `compatible` until the user evaluates performance and the scope trade-off.
+For a full independent check, use the existing `compatible` or `strict` policy.
+
 
 `bin/sbx-dev` calls `bin/audit-git.py` before any repository Git operations and again on shell exit,
 including failed provisioning, failed agent sessions, INT and TERM. The shell waits for SBX
@@ -53,7 +100,7 @@ entries hidden inside. Do not run Git or use a Git-aware prompt inside a quarant
 manually inspecting its configuration and hooks with trusted tools.
 
 The check reads configuration using Git's own parser with an explicit file and includes disabled.
-Both modes reject local includes (including inactive `includeIf` branches). Strict mode also rejects command-valued settings such
+All policies reject local includes (including inactive `includeIf` branches). Strict mode also rejects command-valued settings such
 as fsmonitor, hooks paths, SSH commands, pagers, editors, filters, textconv, diff commands, merge
 drivers, shell aliases, aliases injecting global Git options, configured hooks, trailers,
 credential helpers, signing programs, `protocol.*.allow`, remote-helper URLs (`transport::address`,

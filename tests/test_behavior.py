@@ -651,6 +651,21 @@ elif args[:1] != ["run"]:
         self.assertTrue(hook.exists())
         self.assertFalse(any(call["argv"][:1] == ["stop"] for call in self.calls()))
 
+    def test_fast_launcher_detects_changed_hook_after_session(self):
+        hook = self.repo / ".git/hooks/pre-commit"
+        result = self.launch(env={"SBX_GIT_AUDIT": "fast",
+                                  "SBX_TEST_MUTATION_STAGE": "run",
+                                  "SBX_TEST_MUTATIONS": json.dumps([[str(hook), "new project hook"]])})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Git integrations changed", result.stderr)
+        self.assertFalse((self.repo / ".git").exists())
+        self.assertTrue(any(call["argv"][:1] == ["stop"] for call in self.calls()))
+
+    def test_fast_launcher_accepts_unchanged_integrations(self):
+        self.git("config", "filter.lfs.process", "git-lfs filter-process")
+        result = self.launch(env={"SBX_GIT_AUDIT": "fast"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_invalid_git_audit_policy_fails_before_launch(self):
         result = self.launch(env={"SBX_GIT_AUDIT": "typo"})
         self.assert_no_launch(result)
