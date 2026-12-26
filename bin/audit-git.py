@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Detect command-bearing repository Git metadata without executing repository Git."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -78,7 +79,7 @@ def command_key(key, value):
     )
 
 
-def audit_config(path, root, allow_integrations=False):
+def audit_config(path, root, allow_integrations=False, integrations=None, hook_paths=None):
     regular(path)
     # --file ignores other config scopes; --no-includes makes dormant includeIf
     # entries visible without opening untrusted paths. Reject includes below.
@@ -96,7 +97,13 @@ def audit_config(path, root, allow_integrations=False):
         key, _, value = entry.partition(b"\n")
         key = os.fsdecode(key)
         value = os.fsdecode(value)
-        if command_key(key, value) and (
+        is_command = command_key(key, value)
+        if integrations is not None and is_command:
+            # Keep raw values in process memory only; never emit them in diagnostics.
+            integrations.append((str(path), key, value))
+            if key.lower() == "core.hookspath":
+                hook_paths.add((path.parent, value))
+        if is_command and (
             not allow_integrations or key.lower().startswith(("include.", "includeif."))
         ):
             # Never print values: they can contain credentials or terminal escapes.
@@ -211,7 +218,8 @@ def audit_hooks(directory):
                     raise UnsafeMetadata(f"{hook}: non-sample Git hook")
 
 
-def audit(root, expected_identity=None, scan_worktrees=True, allow_integrations=False):
+def audit(root, expected_identity=None, scan_worktrees=True, allow_integrations=False,
+          integrations=None, hook_paths=None):
     metadata = root / ".git"
     regular(metadata, directory=True)
     info = metadata.stat()
@@ -236,8 +244,11 @@ def audit(root, expected_identity=None, scan_worktrees=True, allow_integrations=
             if metadata_root and path.name in {"objects", "refs", "logs", "lfs"}:
                 continue
             if path.name in {"config", "config.worktree"}:
-                audit_config(path, root, allow_integrations=allow_integrations)
+                audit_config(path, root, allow_integrations=allow_integrations,
+                             integrations=integrations, hook_paths=hook_paths)
             elif path.name == "hooks":
+                if integrations is not None:
+                    hook_paths.add((path.parent, str(path)))
                 if not allow_integrations:
                     audit_hooks(path)
             elif path.name in {"commondir", "gitdir"}:
@@ -266,6 +277,105 @@ def audit(root, expected_identity=None, scan_worktrees=True, allow_integrations=
     if scan_worktrees:
         audit_worktrees(root, allow_integrations=allow_integrations)
     return identity
+
+
+def registered_worktrees(root):
+    """Use Git's administrative registry, without descending into source trees."""
+    base = root / ".worktrees"
+    if os.path.lexists(base):
+        regular(base, directory=True)
+    registry = root / ".git/worktrees"
+    checkouts = [root]
+    if not os.path.lexists(registry):
+        return checkouts
+    regular(registry, directory=True)
+    for admin in sorted(registry.iterdir()):
+        regular(admin, directory=True)
+        backlink = admin / "gitdir"
+        if not os.path.lexists(backlink):
+            # Git can leave incomplete or stale admin entries. The metadata
+            # audit still checks their configuration and routing files.
+            continue
+        regular(backlink)
+        candidate = Path(backlink.read_text().strip())
+        candidate = candidate if candidate.is_absolute() else admin / candidate
+        marker = Path(os.path.abspath(candidate))
+        if not marker.is_relative_to(root):
+            # External inactive worktrees may be legitimate; do not read them.
+            continue
+        if marker.name != ".git" or not marker.parent.is_relative_to(base):
+            raise UnsafeMetadata(f"{admin}: invalid local worktree backpointer")
+        if not os.path.lexists(marker):
+            if any(marker.parent.glob(".git.sbx-quarantine-*")):
+                raise UnsafeMetadata(f"{marker.parent}: {QUARANTINE_RECOVERY}")
+            continue
+        if marker.parent.resolve() != marker.parent:
+            raise UnsafeMetadata(f"{marker}: linked checkout has a redirected parent")
+        regular(marker)
+        data = marker.read_text()
+        if not data.startswith("gitdir: ") or "\n" in data.strip():
+            raise UnsafeMetadata(f"{marker}: malformed worktree link")
+        target = Path(data[len("gitdir: "):].strip())
+        target = target if target.is_absolute() else marker.parent / target
+        regular(target, directory=True)
+        if target.resolve() != admin.resolve():
+            raise UnsafeMetadata(f"{marker}: worktree registry backpointer does not match")
+        if any(marker.parent.glob(".git.sbx-quarantine-*")):
+            raise UnsafeMetadata(f"{marker.parent}: {QUARANTINE_RECOVERY}")
+        checkouts.append(marker.parent)
+    return checkouts
+
+
+def fast_audit(root, expected_identity=None):
+    """Snapshot known command integrations, not arbitrary repository content."""
+    root = root.resolve()
+    integrations, hook_paths = [], set()
+    identity = audit(root, expected_identity, scan_worktrees=False,
+                     allow_integrations=True, integrations=integrations, hook_paths=hook_paths)
+    checkouts = registered_worktrees(root)
+    # Default hooks are common for linked worktrees and can also appear after
+    # the session starts, so include the directory even if initially absent.
+    hook_paths.add((root / ".git", str(root / ".git/hooks")))
+    directories = set()
+    for admin, value in hook_paths:
+        path = Path(value)
+        candidates = [path] if path.is_absolute() else [p / path for p in (*checkouts, admin)]
+        for directory in candidates:
+            directory = Path(os.path.abspath(directory))
+            # External files are outside the writable project. Compare the
+            # configured value but do not inspect arbitrary host directories.
+            if directory.is_relative_to(root):
+                directories.add(directory)
+    hooks = []
+    total_bytes = 0
+    for directory in sorted(directories):
+        if not os.path.lexists(directory):
+            continue
+        if directory.resolve() != directory:
+            raise UnsafeMetadata(f"{directory}: redirected hooks directory (fast policy)")
+        regular(directory, directory=True)
+        for hook in sorted(directory.iterdir()):
+            if hook.name.endswith(".sample"):
+                continue
+            if hook.is_symlink():
+                raise UnsafeMetadata(f"{hook}: symlink hook (fast policy)")
+            if hook.is_dir():
+                continue
+            regular(hook)
+            # Bound how much a configured hook directory can make the fast
+            # audit read. Do not silently skip oversized files.
+            with hook.open("rb") as stream:
+                content = stream.read(1024 * 1024 + 1)
+            total_bytes += len(content)
+            if len(content) > 1024 * 1024 or total_bytes > 16 * 1024 * 1024 or len(hooks) >= 1024:
+                raise UnsafeMetadata(f"{hook}: hook size limit exceeded (fast policy)")
+            hooks.append((str(hook), stat.S_IMODE(hook.stat().st_mode),
+                          hashlib.sha256(content).hexdigest()))
+    # Preserve the order of duplicate settings within each config file, while
+    # avoiding dependence on the traversal order among unrelated files.
+    integrations.sort(key=lambda entry: entry[0])
+    data = json.dumps([integrations, hooks], ensure_ascii=True, separators=(",", ":"))
+    return identity, hashlib.sha256(data.encode("utf-8")).hexdigest()
 
 
 def quarantine(root):
@@ -341,15 +451,23 @@ def main():
     try:
         args = sys.argv[1:]
         allow_integrations = args[:1] == ["--allow-integrations"]
-        if args[:1] in (["--allow-integrations"], ["--strict"]):
+        fast = args[:1] == ["--fast"]
+        if args[:1] in (["--allow-integrations"], ["--strict"], ["--fast"]):
             args = args[1:]
-        if len(args) not in {1, 2}:
-            raise UnsafeMetadata("usage: audit-git.py [--allow-integrations|--strict] <--discover|--discover-identity|--discover-launch|--identity root|--quarantine root|root [identity]>")
+        if len(args) not in ({1, 2, 3} if fast else {1, 2}):
+            raise UnsafeMetadata("usage: audit-git.py [--allow-integrations|--strict|--fast] <--discover|--discover-identity|--discover-launch|--identity root|--quarantine root|root [identity]>")
         if any(os.environ.get(key) for key in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")):
             raise UnsafeMetadata("unset Git repository-routing environment variables before launching")
         if args[0] == "--quarantine" and len(args) == 2:
             for target in quarantine(Path(args[1])):
                 print(target, flush=True)
+            return 0
+        if fast and args[0] != "--discover-launch":
+            if len(args) != 3 or args[0].startswith("--") or not re.fullmatch(r"[0-9a-f]{64}", args[2]):
+                raise UnsafeMetadata("fast audit requires --discover-launch or root identity snapshot")
+            _, snapshot = fast_audit(Path(args[0]), args[1])
+            if snapshot != args[2]:
+                raise UnsafeMetadata("Git integrations changed during the session (fast policy)")
             return 0
         if args[0] == "--identity":
             if len(args) != 2:
@@ -360,6 +478,10 @@ def main():
         if discovering and len(args) != 1:
             raise UnsafeMetadata(f"{args[0]} does not accept arguments")
         root, workdir = discover(allow_linked=args[0] == "--discover-launch") if discovering else (Path(args[0]), None)
+        if fast:
+            identity, snapshot = fast_audit(root)
+            print(json.dumps([str(root), identity, str(workdir), snapshot]))
+            return 0
         identity = audit(root, args[1] if len(args) == 2 else None,
                          allow_integrations=allow_integrations)
         if args[0] == "--discover-launch":

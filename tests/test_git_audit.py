@@ -45,6 +45,76 @@ class GitAuditTests(unittest.TestCase):
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertIn(diagnostic, result.stderr)
 
+    def fast_start(self):
+        result = self.audit("--fast", "--discover-launch")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        root, identity, workdir, snapshot = json.loads(result.stdout)
+        self.assertEqual(root, str(self.repo))
+        self.assertEqual(workdir, str(self.repo))
+        return root, identity, snapshot
+
+    def test_fast_audit_detects_changed_integrations_without_executing_them(self):
+        self.setting("filter.lfs.process", "git-lfs filter-process")
+        root, identity, snapshot = self.fast_start()
+        self.setting("user.name", "A normal change")
+        self.assertEqual(self.audit("--fast", root, identity, snapshot).returncode, 0)
+        self.setting("filter.lfs.process", "git-lfs changed")
+        self.assert_rejected(self.audit("--fast", root, identity, snapshot), "Git integrations changed")
+
+    def test_fast_audit_detects_new_or_changed_hook(self):
+        hooks = self.repo / ".git/hooks"
+        hooks.mkdir()
+        hook = hooks / "pre-commit"
+        hook.write_text("#!/bin/sh\nexit 0\n")
+        root, identity, snapshot = self.fast_start()
+        hook.write_text("#!/bin/sh\nexit 1\n")
+        self.assert_rejected(self.audit("--fast", root, identity, snapshot), "Git integrations changed")
+        hook.unlink()
+        self.assert_rejected(self.audit("--fast", root, identity, snapshot), "Git integrations changed")
+
+    def test_fast_audit_checks_configured_hooks(self):
+        hooks = self.repo / ".hooks"
+        hooks.mkdir()
+        self.setting("core.hooksPath", ".hooks")
+        root, identity, snapshot = self.fast_start()
+        (hooks / "pre-commit").write_text("#!/bin/sh\nexit 0\n")
+        self.assert_rejected(self.audit("--fast", root, identity, snapshot), "Git integrations changed")
+
+    def test_fast_audit_checks_registered_worktree_metadata(self):
+        plain = self.base / "project"
+        self.repo.rename(plain)
+        self.repo = plain
+        self.config = plain / ".git/config"
+        self.git("commit", "--quiet", "--allow-empty", "-m", "initial")
+        worktree = plain / ".worktrees/topic"
+        self.git("worktree", "add", "--quiet", "--detach", str(worktree))
+        root, identity, snapshot = self.fast_start()
+        self.assertEqual(self.audit("--fast", root, identity, snapshot).returncode, 0)
+        admin = next((plain / ".git/worktrees").iterdir())
+        (admin / "config.worktree").write_text("[core]\nfsmonitor = changed\n")
+        self.assert_rejected(self.audit("--fast", root, identity, snapshot), "Git integrations changed")
+
+    def test_fast_audit_rejects_excessive_hook_payload(self):
+        hooks = self.repo / ".git/hooks"
+        hooks.mkdir()
+        (hooks / "pre-commit").write_bytes(b"x" * (1024 * 1024 + 1))
+        self.assert_rejected(self.audit("--fast", "--discover-launch"), "hook size limit")
+
+    def test_fast_audit_rejects_redirected_hooks_directory(self):
+        self.setting("core.hooksPath", ".hooks")
+        outside = self.base / "outside-hooks"
+        outside.mkdir()
+        (self.repo / ".hooks").symlink_to(outside, target_is_directory=True)
+        self.assert_rejected(self.audit("--fast", "--discover-launch"), "redirected hooks directory")
+
+    def test_fast_audit_does_not_walk_source_tree(self):
+        nested = self.repo / ".worktrees/group/clone"
+        subprocess.run(["git", "init", "--quiet", "--template=", str(nested)],
+                       env=self.env, check=True, capture_output=True)
+        (nested / ".git/config").write_text("[include]\npath = untrusted\n")
+        self.fast_start()
+        self.assert_rejected(self.audit(), "include.path")
+
     def test_ext_transport_remote_urls_are_rejected_without_execution(self):
         marker = self.base / "must-not-run"
         for key in ("remote.origin.url", "remote.origin.pushurl"):
