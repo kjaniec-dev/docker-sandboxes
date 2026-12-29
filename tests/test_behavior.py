@@ -390,7 +390,10 @@ elif args[:1] != ["run"]:
         outside = self.base / "outside"
         outside.mkdir()
         (self.repo / ".worktrees").symlink_to(outside, target_is_directory=True)
-        self.assert_no_launch(self.launch())
+        for mode in ("strict", "off"):
+            with self.subTest(mode=mode):
+                self.reset_log()
+                self.assert_no_launch(self.launch(env={"SBX_GIT_AUDIT": mode}))
 
     def test_linked_worktree_uses_main_mount_and_worktree_directory(self):
         self.git("add", ".gitignore")
@@ -408,7 +411,10 @@ elif args[:1] != ["run"]:
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
         linked = self.base / "external-worktree"
         self.git("worktree", "add", "-qb", "external", str(linked))
-        self.assert_no_launch(self.launch(cwd=linked))
+        for mode in ("strict", "off"):
+            with self.subTest(mode=mode):
+                self.reset_log()
+                self.assert_no_launch(self.launch(cwd=linked, env={"SBX_GIT_AUDIT": mode}))
 
     def test_linked_worktree_cannot_claim_another_registry_entry(self):
         self.git("add", ".gitignore")
@@ -418,9 +424,12 @@ elif args[:1] != ["run"]:
         self.git("worktree", "add", "-qb", "first", str(first))
         self.git("worktree", "add", "-qb", "second", str(second))
         (first / ".git").write_text((second / ".git").read_text())
-        result = self.launch(cwd=first)
-        self.assert_no_launch(result)
-        self.assertIn("backpointer does not match", result.stderr)
+        for mode in ("strict", "off"):
+            with self.subTest(mode=mode):
+                self.reset_log()
+                result = self.launch(cwd=first, env={"SBX_GIT_AUDIT": mode})
+                self.assert_no_launch(result)
+                self.assertIn("backpointer does not match", result.stderr)
 
     def test_linked_worktree_subdirectory_routes_agent_sessions(self):
         self.git("add", ".gitignore")
@@ -629,8 +638,8 @@ elif args[:1] != ["run"]:
         self.git("config", "alias.st", "status --short")
         self.assertEqual(self.launch().returncode, 0)
 
-    def test_default_policy_accepts_repository_integrations_without_running_them(self):
-        self.environ.pop("SBX_GIT_AUDIT")
+    def test_compatible_policy_accepts_repository_integrations_without_running_them(self):
+        self.environ["SBX_GIT_AUDIT"] = "compatible"
         marker = self.base / "host-command-ran"
         self.git("config", "core.hooksPath", str(self.base / "old-checkout/.git/hooks"))
         self.git("config", "core.fsmonitor", f"touch '{marker}'")
@@ -643,6 +652,71 @@ elif args[:1] != ["run"]:
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.repo / ".git").is_dir())
         self.assertFalse(marker.exists())
+
+    def test_default_and_explicit_off_skip_audit_and_quarantine(self):
+        self.environ.pop("SBX_GIT_AUDIT")
+        # A stale quarantine in an unrelated checkout is not scanned in off mode.
+        sibling = self.repo / ".worktrees/unrelated/.git.sbx-quarantine-test"
+        sibling.mkdir(parents=True)
+        target = self.repo / ".git/config.worktree"
+        for mode, status in ((None, 0), ("", 0), ("off", 17)):
+            with self.subTest(mode=mode, status=status):
+                self.reset_log()
+                env = {} if mode is None else {"SBX_GIT_AUDIT": mode}
+                env.update(SBX_TEST_RUN_EXIT=str(status), SBX_TEST_MUTATION_STAGE="run",
+                           SBX_TEST_MUTATIONS=json.dumps([[str(target), "unparsed test metadata"]]))
+                result = self.launch(env=env)
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertNotIn("checking Git metadata", result.stderr)
+                self.assertEqual(target.read_text(), "unparsed test metadata")
+                self.assertTrue(sibling.is_dir())
+                self.assertEqual(list(self.repo.glob(".git.sbx-quarantine-*")), [])
+                self.assertFalse(any(c["argv"][:1] == ["stop"] for c in self.calls()))
+                target.unlink()
+
+    def test_off_failed_provision_preserves_exit_code_without_quarantine(self):
+        target = self.repo / ".git/config.worktree"
+        result = self.launch(env={"SBX_GIT_AUDIT": "off", "SBX_TEST_ENV_EXIT": "17",
+                                  "SBX_TEST_MUTATION_STAGE": "env run",
+                                  "SBX_TEST_MUTATIONS": json.dumps([[str(target), "unparsed test metadata"]])})
+        self.assertEqual(result.returncode, 17, result.stderr)
+        self.assertNotIn("checking Git metadata", result.stderr)
+        self.assertTrue(target.is_file())
+        self.assertEqual(list(self.repo.glob(".git.sbx-quarantine-*")), [])
+        self.assertFalse(any(c["argv"][0] in {"run", "stop"} for c in self.calls()))
+
+    def test_off_still_refuses_selected_quarantine(self):
+        saved = self.repo / ".git.sbx-quarantine-test"
+        (self.repo / ".git").rename(saved)
+        result = self.launch(env={"SBX_GIT_AUDIT": "off"})
+        self.assert_no_launch(result)
+        self.assertIn("quarantined Git metadata present", result.stderr)
+        self.assertTrue(saved.is_dir())
+
+    def test_off_still_rejects_git_routing_env(self):
+        result = self.launch(env={"SBX_GIT_AUDIT": "off", "GIT_DIR": str(self.home)})
+        self.assert_no_launch(result)
+        self.assertIn("unset Git repository-routing environment variables", result.stderr)
+
+    def test_default_linked_worktree_keeps_main_sandbox_identity(self):
+        self.environ.pop("SBX_GIT_AUDIT")
+        self.commit_all()
+        linked = self.repo / ".worktrees/topic with spaces"
+        git_args = ["--relative-paths"] if os.name == "nt" else []
+        self.git("worktree", "add", *git_args, "-qb", "topic", str(linked))
+        result = self.launch(cwd=linked)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run = self.operation(["run"])["argv"]
+        self.assertEqual(run[run.index("--workdir") + 1],
+                         linked.relative_to(self.repo).as_posix() if os.name == "nt" else str(linked))
+        first = self.operation(["env", "run"])["argv"]
+        self.assertIn("workspace=" + str(self.repo), first)
+        self.assertNotIn("checking Git metadata", result.stderr)
+        self.reset_log()
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        second = self.operation(["env", "run"])["argv"]
+        self.assertEqual(first[first.index("--name") + 1], second[second.index("--name") + 1])
 
     def test_compatible_postflight_accepts_repository_integration_changes(self):
         hook = self.repo / ".git/hooks/pre-commit"
@@ -795,6 +869,12 @@ os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(audit_log.read_text().splitlines()), 2,
                          "one preflight audit and one postflight audit")
+        audit_log.unlink()
+        self.reset_log()
+        self.environ.pop("SBX_GIT_AUDIT")
+        result = self.launch(env={"SBX_TEST_AUDIT_LOG": str(audit_log)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(audit_log.exists(), "default mode must not invoke the audit helper")
 
     def test_post_audit_rejects_replacement_git_directory(self):
         result = self.launch(env={"SBX_TEST_MUTATION_STAGE": "run",

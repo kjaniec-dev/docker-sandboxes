@@ -86,7 +86,10 @@ class WindowsTests(test_behavior.LauncherTests):
         target = self.base / "outside"
         target.mkdir()
         self.junction(self.repo / ".worktrees", target)
-        self.assert_no_launch(self.launch())
+        for mode in ("strict", "off"):
+            with self.subTest(mode=mode):
+                self.reset_log()
+                self.assert_no_launch(self.launch(env={"SBX_GIT_AUDIT": mode}))
         self.assertTrue(target.is_dir())
 
     def test_windows_rejects_metadata_junction(self):
@@ -163,6 +166,14 @@ def load_tests(loader, tests, pattern):
         "test_unignored_worktrees_fail_without_creating_directory",
         "test_tracked_worktrees_cannot_be_hidden_by_ignore_rule",
         "test_linked_worktree_outside_main_workspace_is_rejected",
+        "test_default_and_explicit_off_skip_audit_and_quarantine",
+        "test_off_failed_provision_preserves_exit_code_without_quarantine",
+        "test_off_still_refuses_selected_quarantine",
+        "test_off_still_rejects_git_routing_env",
+        "test_default_linked_worktree_keeps_main_sandbox_identity",
+        "test_compatible_policy_accepts_repository_integrations_without_running_them",
+        "test_compatible_postflight_accepts_repository_integration_changes",
+        "test_invalid_git_audit_policy_fails_before_launch",
         "test_agent_argv_preserves_empty_strings_and_literal_shell_syntax",
         "test_environment_failure_never_attaches",
         "test_junie_uses_native_secret_instead_of_forwarding_host_key",

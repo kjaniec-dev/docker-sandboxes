@@ -11,6 +11,7 @@ import sys
 
 from host_tools import executable
 from audit_support import is_link
+from git_workspace import UnsafeMetadata, discover, reject_git_routing_env, safe_windows_root
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
@@ -116,6 +117,8 @@ class Session:
         return output if capture else code
 
     def postflight(self, status):
+        if self.policy is None:
+            return status
         inform("checking Git metadata after session…")
         try:
             audit = subprocess.run(python_command("bin/audit-git.py", self.policy, self.repo, self.identity))
@@ -250,9 +253,11 @@ def main(argv):
             raise LaunchError("native Windows currently supports only the personal profile")
         if agent not in {"personal": PERSONAL, "client": CLIENT}.get(profile, ()):
             raise LaunchError(f"agent '{agent}' is not enabled in profile '{profile}'")
-        policy = {"compatible": "--allow-integrations", "strict": "--strict"}.get(os.environ.get("SBX_GIT_AUDIT") or "compatible")
-        if not policy:
-            raise LaunchError("SBX_GIT_AUDIT must be compatible or strict")
+        mode = os.environ.get("SBX_GIT_AUDIT") or "off"
+        policies = {"off": None, "compatible": "--allow-integrations", "strict": "--strict"}
+        if mode not in policies:
+            raise LaunchError("SBX_GIT_AUDIT must be off, compatible or strict")
+        policy = policies[mode]
         if WINDOWS:
             os.environ["PYTHONIOENCODING"] = "utf-8"
         sbx, git = executable("sbx"), executable("git")
@@ -260,9 +265,20 @@ def main(argv):
         subprocess.run(python_command("bin/check-sbx-version.py"), input=version, check=True)
         subprocess.run(python_command("bin/check-kit-host-policy.py", agent), check=True)
         os.environ.setdefault("SBX_KIT_BUILDER", "sandbox")
-        inform("checking Git metadata before launch…")
-        root, identity, work = json.loads(checked_output(python_command("bin/audit-git.py", policy, "--discover-launch")))
-        repo, workdir = Path(root), Path(work)
+        if policy is None:
+            # Trust the selected checkout, but keep the workspace routing checks.
+            # Do not scan unrelated worktrees or invoke the recursive audit helper.
+            try:
+                reject_git_routing_env()
+                repo, workdir = discover(allow_linked=True)
+                safe_windows_root(repo)
+            except (UnsafeMetadata, OSError, ValueError) as error:
+                raise LaunchError(str(error), 3) from error
+            identity = None
+        else:
+            inform("checking Git metadata before launch…")
+            root, identity, work = json.loads(checked_output(python_command("bin/audit-git.py", policy, "--discover-launch")))
+            repo, workdir = Path(root), Path(work)
         if WINDOWS:
             if not re.fullmatch(r"[A-Za-z]:", repo.drive):
                 raise LaunchError("use a local Windows drive, not UNC/WSL paths", 3)
