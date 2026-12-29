@@ -143,6 +143,22 @@ verification.
 Client Claude uses host-only token resolution and a sandbox-scoped native placeholder; ADC is not
 mounted. The flow applies only to client Claude, not personal agents or client Copilot.
 
+## Personal project workflows
+
+Configure owner-approved project profiles once per checkout, including native
+CPU and RAM limits, optional SDK/cache kits, and existing MCP registrations.
+Additional workspaces are read-only; opt into native clone mode for isolated
+backend tasks. Normal launches and existing sandbox identities stay unchanged.
+
+```bash
+SBX_CLONE=1 codex-sbx
+python3 bin/sbx-status.py overview --kits --preview
+```
+
+See [project profiles and clone mode](docs/project-workflows.md) and
+[local resource overview](docs/status.md). The overview only reads native
+inventory, disk accounting and optional dry-run cleanup candidates.
+
 ## Optional Docker Sandboxes 0.53 features
 
 SBX 0.53 introduces local disk reports, Claude in Chrome and opt-in auto-assigned

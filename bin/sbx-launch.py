@@ -12,6 +12,7 @@ import sys
 from host_tools import executable
 from audit_support import is_link
 from git_workspace import UnsafeMetadata, discover, reject_git_routing_env, safe_windows_root
+from project_profiles import load, write_overlay
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
@@ -45,8 +46,8 @@ def checked_output(argv):
     return subprocess.check_output(argv, text=True, encoding="utf-8").rstrip("\r\n")
 
 
-def flag(key):
-    value = os.environ.get(key, "0")
+def flag(key, default=False):
+    value = os.environ.get(key, "1" if default else "0")
     if value not in {"0", "1"}:
         raise LaunchError(f"{key} must be 0 or 1")
     return value == "1"
@@ -165,8 +166,10 @@ def worktrees_guard(repo, git):
         raise LaunchError(".worktrees/ must be a real directory inside the repository", 3)
 
 
-def launch(session, agent, profile, config, workdir, argv, git):
+def launch(session, agent, profile, config, workdir, argv, git, project):
     repo = session.repo
+    if project.clone and workdir != repo:
+        raise LaunchError("clone mode requires the main checkout, not a linked worktree")
     worktrees_guard(repo, git)
     slug = re.sub(r"[^a-z0-9.-]+", "-", re.sub(r"[A-Z]", lambda m: m[0].lower(), repo.name).replace("_", "-")).strip("-") or "project"
     if WINDOWS:
@@ -182,16 +185,22 @@ def launch(session, agent, profile, config, workdir, argv, git):
         raise LaunchError(f"missing environment: {agent_env}")
     files = [str(agent_env), str(ROOT / "env/common.sbxenv.yaml")]
     for key, feature, suffix in FEATURES:
-        if flag(key):
+        if flag(key, project.flags.get(key, False)):
             files.append(str(ROOT / f"env/features/{feature}.sbxenv.yaml"))
             name += suffix
     overlay = config / f"{profile}.sbxenv.yaml"
     if overlay.is_file():
         files.append(str(overlay))
+    generated = write_overlay(config, project)
+    if generated is not None:
+        files.append(str(generated))
+    if project.clone:
+        name += "-clone"
+    name += project.tag()
     args = ["--env-arg", f"workspace={repo}"]
-    if WINDOWS:
-        # Native SBX limits names to 63 ASCII characters. Do not truncate Unix
-        # names (that would change existing sandbox identities).
+    if WINDOWS or project.clone or project.tag():
+        # Native SBX limits names to 63 ASCII characters. Keep legacy Unix
+        # identities untouched unless this is a new project/clone identity.
         suffix = name[len(prefix) + len(slug) + 1:]
         slug = slug[:63 - len(prefix) - 1 - len(suffix)].rstrip(".-") or "p"
         name = f"{prefix}-{slug}{suffix}"
@@ -210,6 +219,10 @@ def launch(session, agent, profile, config, workdir, argv, git):
         inform("failed to attach Context7; check 'sbx mcp inspect context7' and 'sbx mcp auth status context7'.")
         inform("if unregistered, register it once with 'sbx mcp add context7 --url https://mcp.context7.com/mcp'.")
         return 1
+    for server in project.mcp:
+        if session.run("mcp", "load", server, "--sandbox", name, check=False):
+            inform(f"failed to attach project MCP {server}; check the existing host registration")
+            return 1
     work = []
     if workdir != repo:
         work = ["--workdir", workdir.relative_to(repo).as_posix() if WINDOWS else str(workdir)]
@@ -284,11 +297,16 @@ def main(argv):
                 raise LaunchError("use a local Windows drive, not UNC/WSL paths", 3)
             if any(path.is_relative_to(repo) for path in (ROOT, Path(sbx).resolve(), Path(git).resolve(), Path(sys.executable).resolve(), config.resolve())):
                 raise LaunchError("launcher, configuration and host executables must be outside the sandbox workspace", 3)
+        try:
+            project = load(config, repo, home, (ROOT.resolve(), Path(sbx).resolve(),
+                           Path(git).resolve(), Path(sys.executable).resolve()), profile == "personal")
+        except (ValueError, OSError, UnsafeMetadata) as error:
+            raise LaunchError(str(error), 3) from error
         session = Session(sbx, policy, repo, identity)
         session.install_handlers()
         status = 1
         try:
-            status = launch(session, agent, profile, config, workdir, agent_args, git)
+            status = launch(session, agent, profile, config, workdir, agent_args, git, project)
         except LaunchError as error:
             inform(error)
             status = error.status

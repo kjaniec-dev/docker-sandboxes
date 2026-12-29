@@ -63,4 +63,23 @@ echo "validate: plan personal/junie + optional Java"
 sbx env plan "$ROOT/env/personal/junie.sbxenv.yaml" "$ROOT/env/common.sbxenv.yaml" \
   "$ROOT/env/features/java.sbxenv.yaml" --name "validate-personal-junie-java" \
   --env-arg "workspace=$tmp" >/dev/null
+echo "validate: plan personal/codex + native project resources, clone and read-only documents"
+project_tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp" "$project_tmp"' EXIT
+mkdir "$project_tmp/docs"
+git -C "$tmp" add .gitignore
+git -C "$tmp" -c core.hooksPath=/dev/null -c commit.gpgsign=false -c user.name=Validation -c user.email=validation@example.invalid commit -qm fixture
+overlay="$(PYTHONPATH="$ROOT/bin" python3 - "$project_tmp" <<'PYPROFILE'
+from pathlib import Path
+import sys
+from project_profiles import ProjectProfile, write_overlay
+
+base = Path(sys.argv[1]).resolve()
+profile = ProjectProfile(clone=True, options={"cpus": 2, "memory": "2g"},
+                         workspaces=[{"path": str(base / "docs"), "readOnly": True}])
+print(write_overlay(base / "config", profile))
+PYPROFILE
+)"
+sbx env plan "$ROOT/env/personal/codex.sbxenv.yaml" "$ROOT/env/common.sbxenv.yaml" \
+  "$overlay" --name "validate-personal-codex-project" --env-arg "workspace=$tmp" >/dev/null
 echo "validate: PASS native kits, seven standard environment plans and opt-in feature plans"
