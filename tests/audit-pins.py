@@ -133,7 +133,7 @@ def audit_kits():
 
 def audit_toolchain_candidates():
     # Resolve exact release tags (not floating latest) and verify both target platforms.
-    for repo, tag in (("library/node", "26.15.0-trixie-slim"),
+    for repo, tag in (("library/node", "26.15.1-trixie-slim"),
                       ("library/golang", "1.27.5-trixie")):
         digest = manifest(repo, tag)
         query = urlencode({"service": "registry.docker.io", "scope": f"repository:{repo}:pull"})

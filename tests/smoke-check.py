@@ -419,17 +419,17 @@ def main():
                  (command_name, "--help")):
         run(argv)
     # Explicit project toolchains coexist with vendor runtimes.
-    check(run(["node26", "--version"]).strip() == "v26.15.0", "Node 26 pin mismatch")
+    check(run(["node26", "--version"]).strip() == "v26.15.1", "Node 26 pin mismatch")
     run(["npm26", "--version"])
-    check(run(["bun", "--version"]).strip() == "1.4.5", "Bun pin mismatch")
+    check(run(["bun", "--version"]).strip() == "1.5.0", "Bun pin mismatch")
     run(["bun", "-e", "if (1 + 1 !== 2) process.exit(1)"])
     with tempfile.TemporaryDirectory(prefix="sbx-pnpm-smoke-") as tmp:
-        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0", "pnpm pin mismatch")
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.31.0", "pnpm pin mismatch")
         (Path(tmp) / "package.json").write_text(json.dumps({"name": "sbx-pnpm-check", "version": "1.0.0", "private": True}))
-        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.31.0",
               "Expected installed pnpm version")
         run(["pnpm12", "install", "--offline", "--ignore-scripts"], cwd=tmp)
-        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.31.0",
               "pnpm version changed after install")
     # Official workloads may put their own Corepack ahead of the shared mixin.
     # Check the exact exported project tool, not the vendor's PATH selection.

@@ -1,5 +1,74 @@
 # V3 cutover evidence
 
+## Official kit refresh candidate, 2026-12-29
+
+Queried all numeric stable tags in each official Docker Hub repository,
+retrieved the selected manifests directly from Registry v2, and recomputed
+their SHA256 digests. Both Linux amd64 and arm64 manifests are present. The
+environment files pin the exact reviewed manifests (not mutable tags).
+
+| Official V3 artifact | Previous | Selected |
+| --- | --- | --- |
+| [Claude mixin](https://hub.docker.com/r/sbx/claude-mixin/tags), both profiles | 2.1.346 | 2.1.358 (`c61ad52c`) |
+| [Codex workload](https://hub.docker.com/r/sbx/codex/tags) | 0.177.3 | 0.180.0 (`395d6911`) |
+| [OpenCode mixin](https://hub.docker.com/r/sbx/opencode-mixin/tags) | 2.5.1 | 2.7.0 (`cffe3983`) |
+| [Antigravity workload](https://hub.docker.com/r/sbx/antigravity/tags) | 1.5.30 | 1.6.5 (`2c5206fd`) |
+| [Copilot workload](https://hub.docker.com/r/sbx/copilot/tags) | 1.0.125 | 1.0.129 (`8fd1ce3d`) |
+| [Junie workload](https://hub.docker.com/r/sbx/junie/tags) | 26.9.21 | 26.9.21 (`7acceebd`, retained) |
+
+The old and new V3 kit declarations were compared in full. Claude adds
+`Connection: close` to native MCP gateway install/startup registration; Codex
+makes gateway initialization required before the first turn. Codex, Antigravity
+and Copilot additionally derive a stable guest `/etc/machine-id` from the
+sandbox ID when missing. These lifecycle changes run within the guest. The
+remaining differences are provider/package versions. Network rules, credential
+targets/bindings, host-access capability declarations and workload/mixin
+identities are unchanged. Existing launch preflights remain mandatory; OpenCode's
+four required providers and Antigravity's native agent-context destination are
+unchanged.
+
+Junie's highest published version is still 26.9.21, but the numbered tag now
+resolves to another manifest (`426035a1`) with an unchanged kit declaration.
+Both platform child digests changed; the indices carry attestation-manifest
+descriptors, but the registry returned no OCI referrers. Retain the previously approved immutable digest rather than silently adopt
+another same-version rebuild without independent provenance verification.
+Registry digest checks establish artifact identity only; publisher signatures,
+source-kit builds and live model authentication are not verified by this review.
+Existing sandboxes are not automatically recreated. Native fixture and model
+smokes are required before merging the candidate.
+
+### Shared and optional developer toolchain refresh
+
+| Tool | Previous | Selected |
+| --- | --- | --- |
+| [Node.js LTS](https://nodejs.org/en/blog/release/v26.15.1) | 26.15.0 | 26.15.1 |
+| [pnpm](https://www.npmjs.com/package/pnpm/v/12.31.0) | 12.29.0 | 12.31.0 |
+| [Bun](https://www.npmjs.com/package/bun/v/1.5.0) | 1.4.5 | 1.5.0 |
+| [Playwright CLI](https://www.npmjs.com/package/@playwright/cli/v/0.1.27) | 0.1.26 | 0.1.27 |
+| [uv](https://github.com/astral-sh/uv/releases/tag/0.14.0) | 0.13.15 | 0.14.0 |
+| [yq](https://github.com/mikefarah/yq/releases/tag/v4.55.1) | 4.54.3 | 4.55.1 |
+| [Delve](https://github.com/go-delve/delve/releases/tag/v1.28.0) | 1.27.2 | 1.28.0 |
+| [Ruff (CI)](https://pypi.org/project/ruff/0.17.8/) | 0.14.1 | 0.17.8 |
+
+The official Node 26.15.1, Go 1.27.5 and Debian trixie-slim image indices
+were refreshed, with Linux amd64 and arm64 checked. The Debian image update
+also applies to the optional Java, .NET and private Junie trust mixins. The
+shell-docker template remains on the same immutable manifest. Both yq and
+uv release assets were downloaded and their SHA256 checked against the
+publisher's checksums on both architectures. Python 3.15.3, Serena 2.1.0
+on Python 3.14.11, Corepack 0.37.0, Go 1.27.5, the other Go tools, Temurin
+25.0.5.1+2, Maven 3.10.3, Gradle 9.9.4 and .NET 10.0.405 remain on their
+current stable versions; optional Java/.NET artifacts were reverified.
+The pnpm/Corepack shim separation and native strict version policy remain
+in place. uv 0.14 uses system trust through the supported system-certificate
+setting; the legacy variable remains for older vendor executables and
+needs native proxy smoke validation.
+
+Version expectations in CI and native smoke follow the selected pins.
+The hosted toolchain build covers both Linux architectures; it still needs
+to run on this candidate. This is not a native SBX runtime or authenticated
+model acceptance result and does not recreate any existing sandbox.
+
 ## Official kit refresh, 2026-11-20
 
 Docker Hub's published V3 artifacts were checked by immutable digest. Claude
