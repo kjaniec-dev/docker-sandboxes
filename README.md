@@ -21,7 +21,7 @@ Client: Claude Code through Vertex AI and GitHub Copilot CLI.
 
 Official Docker workloads or agent mixins own launch, authentication and provider network policy.
 One shared `mixins/dev` supplies developer tools, instructions and developer network policy.
-Declarative `env/` files select the composition. Public commands are symlinks to `bin/sbx-dev`.
+Declarative `env/` files select the composition. On Unix, public commands are symlinks to `bin/sbx-dev`; on Windows, PowerShell scripts invoke the same Python launcher. See [native Windows setup](docs/windows.md) for the personal profile.
 
 ## Machine setup
 
@@ -91,12 +91,14 @@ approved regions; see [client Vertex configuration](docs/client-vertex.md).
 
 ## Launch an agent
 
-Run inside the project's main Git checkout. Add `.worktrees/` to its Git ignore rules first.
+Run inside the project's main Git checkout or a linked worktree under its `.worktrees/`.
+Add `.worktrees/` to its Git ignore rules first.
 
-The launcher audits local Git configuration and hooks before launch and on exit. This detects
-command-bearing metadata but does not isolate writable `.git` from concurrent host Git or shell
-prompts. Read [the Git metadata policy and recovery steps](docs/git-metadata.md) before use; keep
-this launcher checkout outside workspaces exposed to untrusted agents.
+Automatic Git metadata audits and quarantine are **off by default** on macOS, Linux and Windows.
+Use the default only for workspaces and agents whose writable Git metadata you trust. Host Git and
+Git-aware prompts can execute commands from repository configuration or hooks; a native sandbox
+does not isolate that shared metadata. Read [the optional Git metadata policy and recovery steps](docs/git-metadata.md).
+Keep this launcher checkout outside workspaces exposed to agents.
 
 ```bash
 cd ~/src/my-project
@@ -114,13 +116,16 @@ an explicit `--no-auto` overrides the launch default.
 Sandbox names combine profile, agent, repository basename and a digest of the absolute repository
 path. Repeated launches reuse the same sandbox. The launcher rejects tracked or symlinked
 `.worktrees/`, unignored worktrees, and linked checkouts whose Git metadata falls outside the
-single mounted project. Launch from the main checkout and let the agent create worktrees underneath it.
-Names and grouping depth inside `.worktrees/` are unrestricted. Independent repositories there are
-supported too, with the same Git metadata checks as the main checkout.
-All launchers default to `SBX_GIT_AUDIT=compatible`, which trusts repository hooks and Git integrations
-such as Husky and Git LFS. To reject command-valued Git settings and hooks, opt in with
-`SBX_GIT_AUDIT=strict codex-sbx` (or any other launcher). See [Git metadata policy](docs/git-metadata.md)
-for the scope and limits of each mode.
+single mounted project. The launcher mounts the main checkout and starts the agent in the selected
+linked worktree (if any). Names and grouping depth inside `.worktrees/` are unrestricted. Independent repositories there are
+supported too. Lightweight discovery and workspace/routing checks stay enabled in all modes.
+The optional recursive audit also checks independent repositories and other worktrees.
+
+`SBX_GIT_AUDIT=off` (default) does not scan other worktrees or run pre/postflight audits.
+Opt in with `SBX_GIT_AUDIT=compatible codex-sbx` to audit while trusting repository hooks and
+Git integrations such as Husky and Git LFS, or `SBX_GIT_AUDIT=strict codex-sbx` to reject
+command-valued settings and hooks. Only these opt-in modes can automatically quarantine metadata
+after a failed postflight. See [Git metadata policy](docs/git-metadata.md) for all modes and manual audit.
 
 Select a profile using `SBX_PROFILE` or a `profile` file in
 `${XDG_CONFIG_HOME:-$HOME/.config}/docker-sandboxes`. The default is `personal`.

@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
 """Bridge Junie's official kit masking custom-secret env; never retrieve a token."""
 import json
+import os
+from pathlib import Path
 import re
 import subprocess
 import sys
 
 
 def resolve(sandbox):
+    if os.name == "nt":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bin"))
+        from host_tools import executable
+        sbx = executable("sbx")
+    else:
+        sbx = "sbx"
     required = {"junie.jetbrains.com", "ingrazzio-cloud-prod.labs.jb.gg"}
     for scope in (["--sandbox", sandbox], ["--global"]):
         inventory = json.loads(subprocess.check_output(
-            ["sbx", "secret", "ls", *scope, "--json"], text=True))
+            [sbx, "secret", "ls", *scope, "--json"], text=True))
         matches = [entry for entry in inventory["custom_secrets"]
                    if entry.get("env") == "JUNIE_API_KEY"
                    and required <= set(entry.get("targets", []))]
