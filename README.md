@@ -342,6 +342,31 @@ Node, npm, Go and Python fallbacks are enabled only when the workload lacks them
 remain in use. A broken workload uv/uvx is replaced with the baked working binary only when its
 version probe fails.
 
+The shared kit also exports the complete Git 2.98.0 CLI installation (including
+HTTP(S) helpers, templates and scripts), Git LFS 3.8.1, GitHub CLI 2.108.0, jq
+1.8.2, fd 10.5.2, fzf 0.77.0, ShellCheck 0.12.0, shfmt 3.15.0 and just 1.60.0.
+The manifest at `mixins/dev/cli-pins.json` locks release asset SHA256 values
+for both architectures; a copy is available in the guest at
+`/opt/sbx-dev/cli-pins.json`. Git uses the stable C build (no GUI or optional
+Rust subsystem), with `/etc/gitconfig` and the guest trust store unchanged.
+The kit does not replace vendor-owned local Git/credential entry points.
+
+Check the effective executable **inside a newly provisioned sandbox**:
+
+```bash
+git --version
+git --exec-path
+git lfs version
+gh --version
+/opt/sbx-dev/bin/git --version  # exact shipped tool, independent of PATH
+```
+
+The host's Git used by SBX and the launcher's optional audit is separate.
+Existing sandboxes do not receive new binaries automatically. The pinned
+Debian/official workload bases remain unchanged; APT supplies the latest
+available supported libraries for building and the scoped tool dependency
+closures, not a guest-wide OS upgrade.
+
 Ripgrep comes from each workload's base image (`/usr/bin/rg`); the shared mixin does not
 install or export another copy. Claude uses its default built-in search configuration.
 

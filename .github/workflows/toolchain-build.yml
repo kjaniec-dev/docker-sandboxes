@@ -9,6 +9,7 @@ on:
       - 'mixins/junie-trust/**'
       - 'workloads/opencode-dev/**'
       - '.github/workflows/toolchain-build.yml'
+      - 'tests/exported-cli.sh'
   workflow_dispatch:
 
 permissions:
@@ -55,6 +56,17 @@ jobs:
         run: |
           docker build --platform linux/${{ matrix.arch }} --target tools \
             -f mixins/dev/dev.dockerfile -t sbx-dev-check mixins/dev
+      - name: Verify the final scratch kit CLI payload without build-stage Git
+        run: |
+          docker build --platform linux/${{ matrix.arch }} --target cli-runtime-check \
+            -f mixins/dev/dev.dockerfile -t sbx-cli-runtime-check mixins/dev
+          docker run --rm --network none --entrypoint sh \
+            -v "$GITHUB_WORKSPACE/tests/exported-cli.sh:/tmp/exported-cli.sh:ro" \
+            sbx-cli-runtime-check -eu -c '
+              test ! -x /usr/bin/git
+              test ! -x /usr/local/bin/git
+              sh /tmp/exported-cli.sh
+            '
       - name: Verify no project Java in base development toolchain
         run: |
           docker run --rm --network none --entrypoint sh sbx-dev-check -eu -c '
@@ -106,7 +118,7 @@ jobs:
               export SBX_AGENT_KIND=claude
               project="$(mktemp -d)"
               cd "$project"
-              git init -q
+              /opt/sbx-dev/bin/git init -q
               printf "def smoke_symbol():\n    return 42\n" > main.py
               /opt/sbx-dev/serena/bin/python /src/mixins/dev/configure-agent.py
               /opt/sbx-dev/serena/bin/python -B -c "

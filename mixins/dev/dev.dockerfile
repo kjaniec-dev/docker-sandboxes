@@ -5,12 +5,13 @@ FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS tools
 ARG TARGETARCH
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl xz-utils unzip git python3 build-essential libatomic1 \
-    fd-find fzf just shellcheck shfmt postgresql-client sqlite3 redis-tools tree \
-    wget openssh-client git-lfs zip gh jq \
+    ca-certificates curl xz-utils unzip git python3 build-essential libatomic1 perl \
+    libcurl4-openssl-dev libssl-dev libexpat1-dev zlib1g-dev libpcre2-dev \
+    postgresql-client sqlite3 redis-tools tree wget openssh-client zip \
     libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 \
     libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 \
     libasound2t64 libpango-1.0-0 libcairo2 fonts-liberation \
+ && dpkg-query -W ca-certificates curl libcurl4t64 openssh-client openssl libssl3t64 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
@@ -81,6 +82,8 @@ RUN mkdir -p /opt/sbx-dev/node/bin /opt/sbx-dev/node/lib/node_modules \
  && cp /usr/local/bin/node /opt/sbx-dev/node/bin/node \
  && cp -a /usr/local/lib/node_modules/npm /opt/sbx-dev/node/lib/node_modules/npm \
  && cp -a /usr/local/go /opt/sbx-dev/go
+COPY cli-pins.json install-cli.py /tmp/sbx-cli/
+RUN python3 /tmp/sbx-cli/install-cli.py --arch "$TARGETARCH"
 COPY export-tools.py /tmp/export-tools.py
 RUN python3 /tmp/export-tools.py \
  && test "$(/opt/sbx-dev/bin/bun --version)" = 1.5.0 \
@@ -89,7 +92,7 @@ RUN python3 /tmp/export-tools.py \
  && test "$(/opt/sbx-dev/bin/go127 version | cut -d ' ' -f 3)" = go1.27.5 \
  && test "$(/opt/sbx-dev/bin/python3.15 --version)" = "Python 3.15.3" \
  && chmod -R a+rX /opt/sbx-dev
-FROM scratch
+FROM scratch AS payload
 # uv 0.14 removed UV_NATIVE_TLS; keep it only for older vendor-provided uv.
 ENV PATH=/opt/sbx-dev/bin \
     PLAYWRIGHT_BROWSERS_PATH=/opt/sbx-dev/browsers \
@@ -100,3 +103,11 @@ COPY configure-agent.py /opt/sbx-dev/configure-agent.py
 COPY claude-statusline.py /opt/sbx-dev/claude-statusline.py
 COPY codex-statusline.py /opt/sbx-dev/codex-statusline.py
 COPY jq-guard.py /opt/sbx-dev/jq-guard.py
+COPY cli-pins.json /opt/sbx-dev/cli-pins.json
+
+# Exercise the delivered scratch payload, not the build stage's apt-installed Git.
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS cli-runtime-check
+COPY --from=payload /opt/sbx-dev /opt/sbx-dev
+
+# SBX still receives only the mixin payload and no Debian guest OS.
+FROM payload AS kit

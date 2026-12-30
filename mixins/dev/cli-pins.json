@@ -1,0 +1,129 @@
+{
+  "git": {
+    "version": "2.98.0",
+    "url": "https://www.kernel.org/pub/software/scm/git/git-2.98.0.tar.xz",
+    "sha256": "e47d8a27b093a7f1c3bb7dd0b11af9a9f187b14b62349033f45e7e3c7ad15725"
+  },
+  "tools": {
+    "git-lfs": {
+      "version": "3.8.1",
+      "platforms": {
+        "amd64": {
+          "url": "https://github.com/git-lfs/git-lfs/releases/download/v3.8.1/git-lfs-linux-amd64-v3.8.1.tar.gz",
+          "sha256": "e72cf723a4a660438862282e8aecf3885fc8123e88bfcad534cf6b941a354b75",
+          "member": "git-lfs-3.8.1/git-lfs"
+        },
+        "arm64": {
+          "url": "https://github.com/git-lfs/git-lfs/releases/download/v3.8.1/git-lfs-linux-arm64-v3.8.1.tar.gz",
+          "sha256": "67895dd77b63329796bc5efdd47b57f218e1f7b98717ebaf936a8238dbcaec0f",
+          "member": "git-lfs-3.8.1/git-lfs"
+        }
+      }
+    },
+    "gh": {
+      "version": "2.108.0",
+      "platforms": {
+        "amd64": {
+          "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz",
+          "sha256": "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e",
+          "member": "gh_2.108.0_linux_amd64/bin/gh"
+        },
+        "arm64": {
+          "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_arm64.tar.gz",
+          "sha256": "46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02",
+          "member": "gh_2.108.0_linux_arm64/bin/gh"
+        }
+      }
+    },
+    "jq": {
+      "version": "1.8.2",
+      "platforms": {
+        "amd64": {
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-amd64",
+          "sha256": "b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f",
+          "member": null
+        },
+        "arm64": {
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-arm64",
+          "sha256": "8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb48b852309",
+          "member": null
+        }
+      }
+    },
+    "fd": {
+      "version": "10.5.2",
+      "platforms": {
+        "amd64": {
+          "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694",
+          "member": "fd-v10.5.2-x86_64-unknown-linux-musl/fd"
+        },
+        "arm64": {
+          "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-aarch64-unknown-linux-musl.tar.gz",
+          "sha256": "63ea52cb31586e6d98efa2f06d73d542f16c7d0c4af0f07b579aaf9714cf907a",
+          "member": "fd-v10.5.2-aarch64-unknown-linux-musl/fd"
+        }
+      }
+    },
+    "fzf": {
+      "version": "0.77.0",
+      "platforms": {
+        "amd64": {
+          "url": "https://github.com/junegunn/fzf/releases/download/v0.77.0/fzf-0.77.0-linux_amd64.tar.gz",
+          "sha256": "20d43040c0e5f188a0c7b24590dd77b7a8ad511dadd37407312ecbdeb7a28831",
+          "member": "fzf"
+        },
+        "arm64": {
+          "url": "https://github.com/junegunn/fzf/releases/download/v0.77.0/fzf-0.77.0-linux_arm64.tar.gz",
+          "sha256": "9411e9793b2f01e355b01ff20e9ebf31eed485b8ff85c9fd9ce0e8ef22f52c3e",
+          "member": "fzf"
+        }
+      }
+    },
+    "shellcheck": {
+      "version": "0.12.0",
+      "platforms": {
+        "amd64": {
+          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz",
+          "sha256": "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754",
+          "member": "shellcheck-v0.12.0/shellcheck"
+        },
+        "arm64": {
+          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.aarch64.tar.xz",
+          "sha256": "ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491",
+          "member": "shellcheck-v0.12.0/shellcheck"
+        }
+      }
+    },
+    "shfmt": {
+      "version": "3.15.0",
+      "platforms": {
+        "amd64": {
+          "url": "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_amd64",
+          "sha256": "f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41",
+          "member": null
+        },
+        "arm64": {
+          "url": "https://github.com/mvdan/sh/releases/download/v3.15.0/shfmt_v3.15.0_linux_arm64",
+          "sha256": "80d76b688845a088c186a33842ab92678de473535e8c4a52a8777d0c69bd435a",
+          "member": null
+        }
+      }
+    },
+    "just": {
+      "version": "1.60.0",
+      "platforms": {
+        "amd64": {
+          "url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "c8f0c3c43a4ad4061857a491dce23427f2828f24cff2ebb6dd8d8024ba79a131",
+          "member": "just"
+        },
+        "arm64": {
+          "url": "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-unknown-linux-musl.tar.gz",
+          "sha256": "0f87f3faa0b6de4316e75e599543d9011476299702015191ad085870466125ca",
+          "member": "just"
+        }
+      }
+    }
+  }
+}

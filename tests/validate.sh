@@ -12,6 +12,7 @@ for script in "$ROOT/bin/sbx-dev" "$ROOT/tests/validate.sh" "$ROOT/tests/smoke.s
   "$ROOT/workloads/opencode-dev/run.sh"; do
   bash -n "$script"
 done
+sh -n "$ROOT/tests/exported-cli.sh"
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s "$ROOT/tests" -p 'test_*.py' -v
 if [[ "$offline" == true ]]; then
   echo "validate: PASS offline behavior (V3 source kit builds and runtime not checked)"

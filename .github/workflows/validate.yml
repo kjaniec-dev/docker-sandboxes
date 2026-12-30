@@ -22,7 +22,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/linters"
           "$RUNNER_TEMP/linters/bin/python" -m pip install --disable-pip-version-check ruff==0.17.8
       - name: Lint shell scripts
-        run: shellcheck bin/sbx-dev tests/validate.sh tests/smoke.sh workloads/opencode-dev/run.sh
+        run: shellcheck bin/sbx-dev tests/validate.sh tests/smoke.sh tests/exported-cli.sh workloads/opencode-dev/run.sh
       - name: Lint Python
         run: '"$RUNNER_TEMP/linters/bin/ruff" check .'
       - name: Validate launcher, adapters and smoke checks

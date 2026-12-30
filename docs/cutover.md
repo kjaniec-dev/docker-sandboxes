@@ -1,5 +1,59 @@
 # V3 cutover evidence
 
+## Shared CLI and Git refresh candidate, 2026-12-30
+
+The old build stage installed Debian Git but the scratch payload never copied
+its executable or helpers. Native workloads could therefore expose different
+Git versions, or no Git at all. The new scoped prefix contains the full upstream
+command-line install (Git 2.x C core, no GUI/optional Rust/localized messages),
+its helper and template directories, and a wrapper that preserves the guest
+system Git configuration and keeps existing credential helpers reachable.
+No host Git config, host tools, Git repository format, network policy or
+existing sandbox has been changed. Vendor-owned local executable paths are
+not overwritten; real native PATH precedence is a separate acceptance check.
+
+| CLI | Selected upstream |
+| --- | --- |
+| [Git](https://www.kernel.org/pub/software/scm/git/) | 2.98.0 |
+| [Git LFS](https://github.com/git-lfs/git-lfs/releases/tag/v3.8.1) | 3.8.1 |
+| [GitHub CLI](https://github.com/cli/cli/releases/tag/v2.108.0) | 2.108.0 |
+| [jq](https://github.com/jqlang/jq/releases/tag/jq-1.8.2) | 1.8.2 |
+| [fd](https://github.com/sharkdp/fd/releases/tag/v10.5.2) | 10.5.2 |
+| [fzf](https://github.com/junegunn/fzf/releases/tag/v0.77.0) | 0.77.0 |
+| [ShellCheck](https://github.com/koalaman/shellcheck/releases/tag/v0.12.0) | 0.12.0 |
+| [shfmt](https://github.com/mvdan/sh/releases/tag/v3.15.0) | 3.15.0 |
+| [just](https://github.com/casey/just/releases/tag/1.60.0) | 1.60.0 |
+
+The Git source SHA256 matched the published kernel.org checksum list.
+All sixteen Linux release asset SHA256 values matched the respective
+upstream checksums or release asset digests (publisher signatures not
+independently verified). All eight arm64 prebuilt tools have 64 KiB aligned
+load segments; the installer checks for 16 KiB guest-page compatibility.
+The Git arm64 source build requests 64 KiB alignment. The jq configuration
+guard and vendor ripgrep policy remain intact.
+
+The Debian trixie-slim and Docker shell-docker current tag digests still match
+the existing pins. Debian's security tracker still reports issues for its
+[Git LFS](https://security-tracker.debian.org/tracker/source-package/git-lfs)
+and [GitHub CLI](https://security-tracker.debian.org/tracker/source-package/gh)
+packages; these are replaced with upstream pinned tools. APT resolves current
+supported curl/libcurl, OpenSSL, OpenSSH and CA packages at build time and
+prints their versions. There is no new upstream libssl/libc overlay or forced
+vendor OS upgrade. Guest curl, ssh and OpenSSL versions are logged during native
+smoke. Debian and vendor updates may still lag upstream; no blanket claim that
+every system package is fully patched is made.
+
+Local Linux amd64 verification compiled Git, downloaded and verified the real
+CLI archives, assembled their exported wrappers/ELF dependency closure in a
+temporary prefix, and passed the exported CLI regression: exact tool versions,
+Git HTTP(S) helper startup, repository ignore decisions, commit, file clone,
+linked worktree, actual Git LFS clean/smudge and jq's protected configuration
+guard (using a test-host interpreter for the guard only). The full scratch
+payload is now exercised in a clean Debian guest without build-stage Git in
+both hosted toolchain jobs. This clean-container check, actual ARM64 execution,
+native SBX PATH/agent authentication, and existing VM adoption remain pending
+until their respective tests run; no recreation or rollout is authorized.
+
 ## Official kit refresh candidate, 2026-12-29
 
 Queried all numeric stable tags in each official Docker Hub repository,
