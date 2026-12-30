@@ -111,7 +111,7 @@ elif args[:1] != ["run"]:
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_CLONE", "SBX_PROJECT_PROFILE", "SBX_TEST_FAILED_PROJECT_MCP", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_JAVA", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
+        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_LANE", "SBX_CLONE", "SBX_PROJECT_PROFILE", "SBX_TEST_FAILED_PROJECT_MCP", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_JAVA", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
             self.environ.pop(key, None)
         self.environ.update(HOME=str(self.home), PATH=str(self.tools) + os.pathsep + os.environ["PATH"],
                             SBX_TEST_LOG=str(self.log), SBX_GIT_AUDIT="strict",
@@ -149,6 +149,131 @@ elif args[:1] != ["run"]:
     def project_overlay(self, provision):
         paths = [Path(arg) for arg in provision if arg.endswith(".sbxenv.yaml")]
         return json.loads(paths[-1].read_text(encoding="utf-8"))
+
+    def provision_name(self):
+        args = self.operation(["env", "run"])["argv"]
+        name = args[args.index("--name") + 1]
+        self.assertEqual(self.operation(["run"])["argv"][2], name)
+        self.assertEqual(self.operation(["mcp", "load", "context7"])["argv"][-1], name)
+        return name
+
+    def test_project_lane_identity_and_worktree_routing(self):
+        self.commit_all()
+        linked = self.repo / ".worktrees" / "sol"
+        args = ["worktree", "add", "-qb", "sol", str(linked)]
+        if os.name == "nt":
+            args.insert(2, "--relative-paths")
+        self.git(*args)
+        env = {"SBX_GIT_AUDIT": "off", "SBX_DOTNET": "1"}
+        self.assertEqual(self.launch(env=env).returncode, 0)
+        default = self.provision_name()
+        self.reset_log()
+        result = self.launch(cwd=linked, env=env | {"SBX_LANE": "sol"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sol = self.provision_name()
+        self.assertEqual(sol, default + "-lane-sol")
+        provision = self.operation(["env", "run"])["argv"]
+        self.assertIn("workspace=" + str(self.repo), provision)
+        run = self.operation(["run"])["argv"]
+        self.assertEqual(run[run.index("--workdir") + 1],
+                         ".worktrees/sol" if os.name == "nt" else str(linked))
+        self.reset_log()
+        self.assertEqual(self.launch(env=env | {"SBX_LANE": "sol"}).returncode, 0)
+        self.assertEqual(self.provision_name(), sol)
+        self.reset_log()
+        self.assertEqual(self.launch(env=env | {"SBX_LANE": "astra"}).returncode, 0)
+        self.assertEqual(self.provision_name(), default + "-lane-astra")
+        self.reset_log()
+        self.assertEqual(self.launch("claude", env=env | {"SBX_LANE": "sonnet"}).returncode, 0)
+        self.assertTrue(self.provision_name().startswith("claude-"))
+        self.assertTrue(self.provision_name().endswith("-lane-sonnet"))
+        self.reset_log()
+        self.assertEqual(self.launch(env=env | {"SBX_LANE": ""}).returncode, 0)
+        self.assertEqual(self.provision_name(), default)
+
+    def test_project_lane_maximum_identity_preserves_configs(self):
+        self.commit_all()
+        self.write_project_profiles({str(self.repo): {
+            "clone": True, "cpus": 4, "java": True, "dotnet": True,
+            "persistentCache": True, "autoPorts": True,
+        }})
+        env = {"SBX_LANE": "abcdefghijklmnop"}
+        result = self.launch("antigravity", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        first = self.provision_name()
+        self.assertLessEqual(len(first), 63)
+        self.assertTrue(first.endswith("-lane-abcdefghijklmnop"))
+        self.reset_log()
+        self.assertEqual(self.launch("antigravity", env=env).returncode, 0)
+        self.assertEqual(self.provision_name(), first)
+        self.reset_log()
+        self.assertEqual(self.launch("antigravity", env=env | {"SBX_DOTNET": "0"}).returncode, 0)
+        self.assertNotEqual(self.provision_name(), first)
+        self.reset_log()
+        self.assertEqual(self.launch("antigravity", env=env | {"SBX_LANE": "abcdefghijklmnoq"}).returncode, 0)
+        self.assertNotEqual(self.provision_name(), first)
+
+    def test_project_lane_invalid_never_provisions(self):
+        for lane in ("-bad", "Bad", "bad/lane", "bad lane", "bad--lane", "a" * 17, "bad_1", "bad\n"):
+            self.reset_log()
+            result = self.launch(env={"SBX_LANE": lane})
+            self.assert_no_launch(result)
+            self.assertIn("SBX_LANE", result.stderr)
+
+    def test_project_lane_alias_preserves_existing_name(self):
+        env = {"SBX_DOTNET": "1", "SBX_GIT_AUDIT": "off"}
+        self.assertEqual(self.launch(env=env).returncode, 0)
+        default = self.provision_name()
+        self.write_project_profiles({str(self.repo): {
+            "laneAliases": {"codex": {"astra": {"suffix": "kit-dotnet", "features": ["dotnet"]},
+                                      "sol": {"suffix": "sol", "features": ["dotnet"]}},
+                            "claude": {"opus": {"suffix": "dotnet", "features": ["dotnet"]},
+                                       "sonnet": {"suffix": "sonnet", "features": ["dotnet"]}}}
+        }})
+        for agent, lane, suffix in (("codex", "astra", "kit-dotnet"), ("codex", "sol", "sol"),
+                                    ("claude", "opus", "dotnet"), ("claude", "sonnet", "sonnet")):
+            self.reset_log()
+            result = self.launch(agent, env=env | {"SBX_LANE": lane})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            expected = default.removesuffix("-kit-dotnet").replace("codex-", agent + "-", 1) + "-" + suffix
+            self.assertEqual(self.provision_name(), expected)
+        self.reset_log()
+        self.assertEqual(self.launch(env=env | {"SBX_LANE": "sol", "SBX_PROJECT_PROFILE": "off"}).returncode, 0)
+        self.assertEqual(self.provision_name(), default + "-lane-sol")
+        self.reset_log()
+        self.assertEqual(self.launch(env=env).returncode, 0)
+        self.assertEqual(self.provision_name(), default)
+        self.reset_log()
+        result = self.launch(env=env | {"SBX_LANE": "sol", "SBX_DOTNET": "0"})
+        self.assert_no_launch(result)
+        self.assertIn("features", result.stderr)
+
+    def test_project_lane_alias_cannot_shadow_different_standard_features(self):
+        self.write_project_profiles({str(self.repo): {
+            "laneAliases": {"codex": {"sol": {"suffix": "kit-java", "features": ["dotnet"]}}}
+        }})
+        result = self.launch(env={"SBX_LANE": "sol", "SBX_DOTNET": "1"})
+        self.assert_no_launch(result)
+        self.assertIn("features", result.stderr)
+
+    def test_project_lane_alias_invalid_never_provisions(self):
+        valid = {"suffix": "sol", "features": []}
+        for settings in ({"laneAliases": {"codex": {"sol": {"suffix": "../other", "features": []}}}},
+                         {"laneAliases": {"codex": {"sol": {"suffix": "lane-astra", "features": []}}}},
+                         {"laneAliases": {"codex": {"sol": {"suffix": "kit-clone", "features": []}}}},
+                         {"laneAliases": {"codex": {"sol": {"suffix": "kit-p12345678", "features": []}}}},
+                         {"laneAliases": {"codex": {"sol": valid, "astra": valid}}},
+                         {"laneAliases": {"unknown": {"sol": valid}}},
+                         {"laneAliases": {"codex": {"Sol": valid}}},
+                         {"laneAliases": {"codex": {"sol": "sol"}}},
+                         {"laneAliases": {"codex": {"sol": {"suffix": "sol", "features": ["unknown"]}}}},
+                         {"laneAliases": {"codex": {"sol": valid}}, "cpus": 4},
+                         {"laneAliases": {"codex": {"sol": valid}}, "clone": True},
+                         {"laneAliases": {"codex": {"sol": valid}}, "mcp": ["unity"]}):
+            with self.subTest(settings=settings):
+                self.reset_log()
+                self.write_project_profiles({str(self.repo): settings})
+                self.assert_no_launch(self.launch(env={"SBX_LANE": "sol"}))
 
     def test_project_profile_applies_native_settings_and_reuses_identity(self):
         assets = self.base / "shared docs"

@@ -12,7 +12,7 @@ import sys
 from host_tools import executable
 from audit_support import is_link
 from git_workspace import UnsafeMetadata, discover, reject_git_routing_env, safe_windows_root
-from project_profiles import load, write_overlay
+from project_profiles import FEATURE_KEYS, load, valid_lane, write_overlay
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
@@ -166,7 +166,22 @@ def worktrees_guard(repo, git):
         raise LaunchError(".worktrees/ must be a real directory inside the repository", 3)
 
 
-def launch(session, agent, profile, config, workdir, argv, git, project):
+def standard_alias_features(agent, suffix):
+    """Recognize the launcher's own ordinary names; never shadow different kits."""
+    remaining = "-" + suffix
+    if agent == "codex":
+        if remaining != "-kit" and not remaining.startswith("-kit-"):
+            return None
+        remaining = remaining.removeprefix("-kit")
+    selected = set()
+    for key, _, part in FEATURES:
+        if remaining.startswith(part):
+            remaining = remaining.removeprefix(part)
+            selected.add(FEATURE_KEYS[key])
+    return selected if not remaining else None
+
+
+def launch(session, agent, profile, config, workdir, argv, git, project, lane=""):
     repo = session.repo
     if project.clone and workdir != repo:
         raise LaunchError("clone mode requires the main checkout, not a linked worktree")
@@ -184,8 +199,10 @@ def launch(session, agent, profile, config, workdir, argv, git, project):
     if not agent_env.is_file():
         raise LaunchError(f"missing environment: {agent_env}")
     files = [str(agent_env), str(ROOT / "env/common.sbxenv.yaml")]
+    enabled_features = set()
     for key, feature, suffix in FEATURES:
         if flag(key, project.flags.get(key, False)):
+            enabled_features.add(FEATURE_KEYS[key])
             files.append(str(ROOT / f"env/features/{feature}.sbxenv.yaml"))
             name += suffix
     overlay = config / f"{profile}.sbxenv.yaml"
@@ -196,9 +213,35 @@ def launch(session, agent, profile, config, workdir, argv, git, project):
         files.append(str(generated))
     if project.clone:
         name += "-clone"
-    name += project.tag()
+    tag = project.tag()
+    name += tag
+    if lane:
+        alias = project.lane_aliases.get(agent, {}).get(lane)
+        if alias is not None:
+            # The owner may opt into an existing historical suffix, but the
+            # launcher must not erase a distinct clone/resource/mount/MCP identity.
+            if project.clone or tag:
+                raise LaunchError("laneAliases cannot reuse a legacy name with clone or resource/mount/MCP settings")
+            if enabled_features != set(alias["features"]):
+                raise LaunchError("laneAliases features do not match the enabled feature flags")
+            ordinary = standard_alias_features(agent, alias["suffix"])
+            if ordinary is not None and ordinary != enabled_features:
+                raise LaunchError("laneAliases suffix belongs to different standard features")
+            name = f"{prefix}-{slug}-{digest}-{alias['suffix']}"
+            if len(name) > 63:
+                raise LaunchError("explicit legacy lane alias exceeds the native sandbox name limit")
+        else:
+            lane_suffix = f"-lane-{lane}"
+            name += lane_suffix
+            suffix = name[len(prefix) + len(slug) + 1:]
+            if len(prefix) + 2 + len(suffix) > 63:
+                # Preserve the project digest and readable lane, compacting
+                # only the configuration identity for large combinations.
+                features = suffix[len(digest) + 1:-len(lane_suffix)]
+                config_digest = hashlib.sha256(features.encode("ascii")).hexdigest()[:12]
+                name = f"{prefix}-{slug}-{digest}-cfg-{config_digest}{lane_suffix}"
     args = ["--env-arg", f"workspace={repo}"]
-    if WINDOWS or project.clone or project.tag():
+    if WINDOWS or project.clone or tag or lane:
         # Native SBX limits names to 63 ASCII characters. Keep legacy Unix
         # identities untouched unless this is a new project/clone identity.
         suffix = name[len(prefix) + len(slug) + 1:]
@@ -266,6 +309,9 @@ def main(argv):
             raise LaunchError("native Windows currently supports only the personal profile")
         if agent not in {"personal": PERSONAL, "client": CLIENT}.get(profile, ()):
             raise LaunchError(f"agent '{agent}' is not enabled in profile '{profile}'")
+        lane = os.environ.get("SBX_LANE", "")
+        if lane and (not valid_lane(lane) or profile != "personal"):
+            raise LaunchError("SBX_LANE must be 1–16 lowercase ASCII letters/digits with single hyphens, and is personal-profile only")
         mode = os.environ.get("SBX_GIT_AUDIT") or "off"
         policies = {"off": None, "compatible": "--allow-integrations", "strict": "--strict"}
         if mode not in policies:
@@ -306,7 +352,7 @@ def main(argv):
         session.install_handlers()
         status = 1
         try:
-            status = launch(session, agent, profile, config, workdir, agent_args, git, project)
+            status = launch(session, agent, profile, config, workdir, agent_args, git, project, lane)
         except LaunchError as error:
             inform(error)
             status = error.status

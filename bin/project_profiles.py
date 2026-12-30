@@ -17,7 +17,42 @@ FEATURE_KEYS = {
     "SBX_PERSISTENT_CACHE": "persistentCache",
     "SBX_AUTO_PORTS": "autoPorts",
 }
-ALLOWED = {*FEATURE_KEYS.values(), "cpus", "memory", "clone", "mcp", "readOnlyWorkspaces"}
+ALLOWED = {*FEATURE_KEYS.values(), "cpus", "memory", "clone", "mcp", "readOnlyWorkspaces", "laneAliases"}
+
+
+LANE_PATTERN = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+LANE_AGENTS = {"claude", "codex", "opencode", "antigravity", "junie"}
+
+
+def valid_lane(value):
+    return isinstance(value, str) and 1 <= len(value) <= 16 and LANE_PATTERN.fullmatch(value) is not None
+
+
+def lane_aliases(value):
+    """Explicit suffixes after the canonical agent/project/hash prefix only."""
+    if not isinstance(value, dict) or set(value) - LANE_AGENTS:
+        raise ValueError("laneAliases must map personal agent names to lane/suffix objects")
+    for lanes in value.values():
+        if not isinstance(lanes, dict) or len(lanes) > 32:
+            raise ValueError("laneAliases must map at most 32 lanes per agent")
+        suffixes = []
+        for lane, alias in lanes.items():
+            if not valid_lane(lane) or not isinstance(alias, dict) or set(alias) != {"suffix", "features"}:
+                raise ValueError("laneAliases requires valid lane names with suffix and features")
+            suffix, features = alias["suffix"], alias["features"]
+            if (not isinstance(suffix, str) or not 1 <= len(suffix) <= 32 or
+                    not LANE_PATTERN.fullmatch(suffix) or
+                    any(part in {"lane", "clone"} or re.fullmatch(r"p[0-9a-f]{8}", part)
+                        for part in suffix.split("-"))):
+                raise ValueError("laneAliases requires literal legacy suffixes (not full names)")
+            if (not isinstance(features, list) or
+                    any(not isinstance(key, str) or key not in FEATURE_KEYS.values() for key in features) or
+                    len(set(features)) != len(features)):
+                raise ValueError("laneAliases features must list unique known feature keys")
+            suffixes.append(suffix)
+        if len(set(suffixes)) != len(suffixes):
+            raise ValueError("laneAliases must not assign the same suffix to multiple lanes of one agent")
+    return value
 
 
 def overlap(first, second):
@@ -54,6 +89,7 @@ class ProjectProfile:
     options: dict = field(default_factory=dict)
     workspaces: list = field(default_factory=list)
     mcp: tuple = ()
+    lane_aliases: dict = field(default_factory=dict)
 
     def tag(self):
         # Creating with a different resource/mount/MCP selection must not
@@ -108,7 +144,7 @@ def load(config, repo, home, protected, personal):
                 settings = entry
     if not isinstance(settings, dict) or set(settings) - ALLOWED:
         raise ValueError("project profile contains unknown fields or is not an object")
-    result = ProjectProfile()
+    result = ProjectProfile(lane_aliases=lane_aliases(settings.get("laneAliases", {})))
     for flag, key in FEATURE_KEYS.items():
         if key in settings:
             if type(settings[key]) is not bool:
@@ -155,7 +191,7 @@ def load(config, repo, home, protected, personal):
         previous.append(path)
         result.workspaces.append({"path": str(path), "readOnly": True})
 
-    if result.clone or result.options or result.workspaces or result.mcp or result.flags:
+    if result.clone or result.options or result.workspaces or result.mcp or result.flags or result.lane_aliases:
         if overlap(config, root) or any(root.is_relative_to(path) or path.is_relative_to(root)
                                         for path in protected):
             raise ValueError("project configuration and launcher tools must live outside the mounted workspace")

@@ -25,6 +25,7 @@ leave enough resources for the host editor and other agents. Then
 | `cpus`, `memory` | Native sandbox creation limits; integer 1–256 and size like `8g` (minimum 512 MiB). Omit to use the normal environment defaults. |
 | `dotnet`, `java`, `persistentCache`, `autoPorts` | Boolean values selecting the existing optional kits and identities. Defaults unchanged. |
 | `clone` | Boolean; opt-in SBX private clone, default false. |
+| `laneAliases` | Optional owner-defined mappings for personal agent lanes to historical name suffixes and expected feature flags (see below). |
 | `mcp` | List of existing, deliberately authorized host MCP registration names. The launcher loads them after Context7, never adds registrations or supplies credentials. |
 | `readOnlyWorkspaces` | List of existing absolute directory paths, mounted through native SBX with `readOnly: true`. |
 
@@ -47,6 +48,94 @@ reattach, and keep the generated overlay if you need to use native environment
 subcommands with the same environment files. No generated config or VM is
 automatically deleted. Avoid declaring conflicting settings in the existing
 machine-local personal overlay.
+
+## Parallel agent lanes in the same project
+
+The personal launcher already resolves a linked worktree to its main checkout and
+passes the selected working directory to SBX. Set `SBX_LANE` explicitly in each
+terminal to give the agent its own persistent sandbox identity while retaining the
+same project hash:
+
+```bash
+# From the Sol and Sonnet worktrees, respectively, in separate terminals:
+SBX_DOTNET=1 SBX_LANE=sol codex-sbx
+SBX_DOTNET=1 SBX_LANE=sonnet claude-sbx
+```
+
+PowerShell:
+
+```powershell
+$env:SBX_DOTNET = "1"
+$env:SBX_LANE = "sol"
+codex-sbx
+Remove-Item Env:SBX_LANE
+```
+
+Lane labels contain 1–16 lowercase ASCII letters/digits, with single interior
+hyphens allowed. Without a lane (unset or empty), names remain exactly as before.
+New lanes append `-lane-<label>` to the usual identity, e.g.
+`codex-heatfall-3225ac59-kit-dotnet-lane-sol` and
+`claude-heatfall-3225ac59-dotnet-lane-sonnet`. Long names shorten the project slug;
+if needed, a deterministic configuration digest compacts the optional feature,
+clone and profile suffixes to fit the 63-character native limit. The project hash,
+agent and lane remain visible. Different feature/profile selections still have
+distinct identities. The same agent, project, options and lane reattach to the
+same name from any worktree; changing directory doesn't create a new lane.
+
+A lane is **not a model selector** or a security boundary between Git worktrees.
+Choose the model inside the agent as usual. In direct mount mode, every lane
+still mounts the main checkout, including its shared Git metadata and linked
+worktrees; use a different worktree for each parallel task, don't run two terminals
+against the same sandbox identity concurrently, and don't treat separate VMs as
+separate writable host workspaces. In optional audit modes the Git metadata audit
+still acts on the shared repository, not a lane. Clone mode has the separate
+restrictions described below.
+
+### Reuse existing names without renaming sandboxes
+
+For already-created custom identities, an explicit `laneAliases` entry in your
+owner-local `projects.json` can select the historical suffix instead of creating
+a new lane name. For example, **if** all four existing Heatfall sandboxes use
+the .NET feature and the same direct-mounted workspace:
+
+```json
+{
+  "/absolute/path/to/heatfall": {
+    "dotnet": true,
+    "laneAliases": {
+      "claude": {
+        "opus": {"suffix": "dotnet", "features": ["dotnet"]},
+        "sonnet": {"suffix": "sonnet", "features": ["dotnet"]}
+      },
+      "codex": {
+        "astra": {"suffix": "kit-dotnet", "features": ["dotnet"]},
+        "sol": {"suffix": "sol", "features": ["dotnet"]}
+      }
+    }
+  }
+}
+```
+
+This example preserves `claude-heatfall-3225ac59-dotnet`,
+`claude-heatfall-3225ac59-sonnet`, `codex-heatfall-3225ac59-kit-dotnet` and
+`codex-heatfall-3225ac59-sol` **when** the computed project hash is `3225ac59`.
+Do not copy an old hash or full sandbox name into the suffix. Inspect existing
+native sandbox names and their actual feature configuration first; a lane alias
+is an explicit routing choice, not discovery or verification of a VM's contents.
+The `features` list must exactly match enabled flags (`dotnet`, `java`,
+`persistentCache`, `autoPorts`); use an empty list for no optional features.
+Aliases are refused with clone or resource/additional-workspace/MCP profile
+settings so their distinct identity is never silently discarded. Use generated
+lane names for those settings. Standard feature names cannot be mapped to
+different feature selections. Duplicate aliases for one agent, reserved
+suffix segments and overlong names are rejected. `SBX_PROJECT_PROFILE=off`
+disables the aliases and selects the generated lane identity instead.
+
+The launcher does not rename, delete, migrate, or retrofit existing sandboxes.
+Native environment approval and MCP loading remain unchanged. If a deliberately
+mapped name does not yet exist, the normal native environment run can create
+it. Leave the existing sessions alone until their actual configuration is
+checked. Use a disposable checkout for the first native smoke.
 
 ## Isolated jobs with the private clone
 
