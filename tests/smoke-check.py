@@ -381,6 +381,45 @@ def check_dotnet(stage):
     print("smoke-check: .NET restore, build and test passed")
 
 
+def check_cli_versions():
+    root = Path("/opt/sbx-dev")
+    pins = json.loads((root / "cli-pins.json").read_text())
+    git_version = "git version " + pins["git"]["version"]
+    expected_exec = str(root / "git/libexec/git-core")
+    # Bare commands matter because agents invoke Git/LFS/gh without an absolute path.
+    for command in ("git", "git-lfs", "gh"):
+        resolved = shutil.which(command)
+        check(resolved, f"Missing tool: {command}")
+        print(f"smoke-check: PATH {command}={resolved}", flush=True)
+    check(run(["git", "--version"]).strip() == git_version, "PATH Git pin mismatch")
+    check(run(["git", "--exec-path"]).strip() == expected_exec, "PATH Git helper path mismatch")
+    check(Path(expected_exec, "git-remote-https").is_file(), "Missing Git HTTPS helper")
+    versions = {name: item["version"] for name, item in pins["tools"].items()}
+    check(run(["git-lfs", "version"]).split()[0] == "git-lfs/" + versions["git-lfs"],
+          "PATH Git LFS pin mismatch")
+    check(run(["git", "lfs", "version"]).split()[0] == "git-lfs/" + versions["git-lfs"],
+          "Git subcommand resolves wrong LFS version")
+    check(run(["gh", "--version"]).split()[2] == versions["gh"], "PATH GitHub CLI pin mismatch")
+    commands = {
+        "jq": (["--version"], "jq-" + versions["jq"]),
+        "fd": (["--version"], "fd " + versions["fd"]),
+        "fzf": (["--version"], versions["fzf"]),
+        "shellcheck": (["--version"], "version: " + versions["shellcheck"]),
+        "shfmt": (["--version"], "v" + versions["shfmt"]),
+        "just": (["--version"], "just " + versions["just"]),
+    }
+    for name, (args, version) in commands.items():
+        # A vendor-owned path is deliberately not overwritten by installation.
+        result = run([str(root / "bin" / name), *args])
+        check(version in result, f"Shared {name} pin mismatch")
+        print(f"smoke-check: shared {name} {version}; PATH={shutil.which(name)}", flush=True)
+    for argv in (["curl", "--version"], ["ssh", "-V"], ["openssl", "version"]):
+        if shutil.which(argv[0]):
+            output = subprocess.run(argv, check=True, text=True, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, timeout=30).stdout
+            print(f"smoke-check: {output.splitlines()[0]}", flush=True)
+
+
 def main():
     agent, workspace, java_enabled, dotnet_enabled, cache_enabled, stage, sandbox = sys.argv[1:]
     check_native_identity(workspace, sandbox)
@@ -406,6 +445,7 @@ def main():
                  "python3", "uv", "uvx", "go", "gopls", "goimports", "golangci-lint", "staticcheck", "govulncheck",
                  "dlv", "playwright-cli", "psql", "sqlite3", "redis-cli", "serena"):
         check(shutil.which(tool), f"Missing tool: {tool}")
+    check_cli_versions()
     # Report loader failures for Node without printing environment or secrets.
     for node_command in ("/opt/sbx-dev/bin/node26", "node", "npm"):
         result = subprocess.run([node_command, "--version"], text=True, capture_output=True, timeout=30)
@@ -419,17 +459,17 @@ def main():
                  (command_name, "--help")):
         run(argv)
     # Explicit project toolchains coexist with vendor runtimes.
-    check(run(["node26", "--version"]).strip() == "v26.15.0", "Node 26 pin mismatch")
+    check(run(["node26", "--version"]).strip() == "v26.15.1", "Node 26 pin mismatch")
     run(["npm26", "--version"])
-    check(run(["bun", "--version"]).strip() == "1.4.5", "Bun pin mismatch")
+    check(run(["bun", "--version"]).strip() == "1.5.0", "Bun pin mismatch")
     run(["bun", "-e", "if (1 + 1 !== 2) process.exit(1)"])
     with tempfile.TemporaryDirectory(prefix="sbx-pnpm-smoke-") as tmp:
-        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0", "pnpm pin mismatch")
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.31.0", "pnpm pin mismatch")
         (Path(tmp) / "package.json").write_text(json.dumps({"name": "sbx-pnpm-check", "version": "1.0.0", "private": True}))
-        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.31.0",
               "Expected installed pnpm version")
         run(["pnpm12", "install", "--offline", "--ignore-scripts"], cwd=tmp)
-        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.29.0",
+        check(run(["pnpm12", "--version"], cwd=tmp).strip() == "12.31.0",
               "pnpm version changed after install")
     # Official workloads may put their own Corepack ahead of the shared mixin.
     # Check the exact exported project tool, not the vendor's PATH selection.

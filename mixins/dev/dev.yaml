@@ -69,6 +69,14 @@ capabilities:
             case "$SBX_AGENT_KIND" in
               antigravity|opencode) ln -sfn /opt/sbx-dev/bin/jq /usr/local/bin/jq ;;
             esac
+            # Select the pinned tools through PATH. Provide conventional entry
+            # points on workloads that have no vendor-owned local entry point.
+            # Do not overwrite any vendor Git/credential wrapper.
+            for cli in git git-lfs gh jq fd fdfind fzf shellcheck shfmt just; do
+              if [ ! -e "/usr/local/bin/$cli" ] && [ ! -L "/usr/local/bin/$cli" ]; then
+                ln -s "/opt/sbx-dev/bin/$cli" "/usr/local/bin/$cli"
+              fi
+            done
             if ! uv --version >/dev/null 2>&1; then
               ln -sfn /opt/sbx-dev/bin/uv /usr/local/bin/uv
             fi

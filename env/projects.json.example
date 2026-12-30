@@ -1,0 +1,20 @@
+{
+  "/absolute/path/to/heatfall": {
+    "cpus": 4,
+    "memory": "8g",
+    "dotnet": true,
+    "persistentCache": true,
+    "mcp": [
+      "unity"
+    ]
+  },
+  "/absolute/path/to/planning-poker": {
+    "cpus": 4,
+    "memory": "6g",
+    "persistentCache": true,
+    "clone": true,
+    "readOnlyWorkspaces": [
+      "/absolute/path/to/planning-poker-infrastructure"
+    ]
+  }
+}

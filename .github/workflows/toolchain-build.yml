@@ -9,6 +9,7 @@ on:
       - 'mixins/junie-trust/**'
       - 'workloads/opencode-dev/**'
       - '.github/workflows/toolchain-build.yml'
+      - 'tests/exported-cli.sh'
   workflow_dispatch:
 
 permissions:
@@ -55,6 +56,17 @@ jobs:
         run: |
           docker build --platform linux/${{ matrix.arch }} --target tools \
             -f mixins/dev/dev.dockerfile -t sbx-dev-check mixins/dev
+      - name: Verify the final scratch kit CLI payload without build-stage Git
+        run: |
+          docker build --platform linux/${{ matrix.arch }} --target cli-runtime-check \
+            -f mixins/dev/dev.dockerfile -t sbx-cli-runtime-check mixins/dev
+          docker run --rm --network none --entrypoint sh \
+            -v "$GITHUB_WORKSPACE/tests/exported-cli.sh:/tmp/exported-cli.sh:ro" \
+            sbx-cli-runtime-check -eu -c '
+              test ! -x /usr/bin/git
+              test ! -x /usr/local/bin/git
+              sh /tmp/exported-cli.sh
+            '
       - name: Verify no project Java in base development toolchain
         run: |
           docker run --rm --network none --entrypoint sh sbx-dev-check -eu -c '
@@ -69,23 +81,32 @@ jobs:
         run: |
           docker run --rm --network none --entrypoint sh sbx-dev-check -eu -c '
             cd /tmp
-            test "$(/opt/sbx-dev/bin/node26 --version)" = v26.15.0
+            test "$(/opt/sbx-dev/bin/node26 --version)" = v26.15.1
             /opt/sbx-dev/bin/npm26 --version
             fallback="$(mktemp -d)"
             ln -s /opt/sbx-dev/bin/node26 "$fallback/node"
             ln -s /opt/sbx-dev/bin/npm26 "$fallback/npm"
-            test "$(PATH="$fallback:/usr/bin:/bin" node --version)" = v26.15.0
+            test "$(PATH="$fallback:/usr/bin:/bin" node --version)" = v26.15.1
             PATH="$fallback:/usr/bin:/bin" npm --version
             test "$(/opt/sbx-dev/bin/corepack --version)" = 0.37.0
-            test "$(/opt/sbx-dev/bin/bun --version)" = 1.4.5
+            test "$(/opt/sbx-dev/bin/bun --version)" = 1.5.0
             /opt/sbx-dev/bin/bun -e "if (1 + 1 !== 2) process.exit(1)"
-            test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
+            test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.31.0
             mkdir -p /tmp/sbx-pnpm-check
             cd /tmp/sbx-pnpm-check
             printf "%s\n" "{\"name\":\"sbx-pnpm-check\",\"version\":\"1.0.0\",\"private\":true}" > package.json
-            test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
+            test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.31.0
             /opt/sbx-dev/bin/pnpm install --offline --ignore-scripts
-            test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.29.0
+            test "$(/opt/sbx-dev/bin/pnpm --version)" = 12.31.0
+          '
+
+      - name: Verify pinned uv with system trust and compatibility environment
+        run: |
+          docker run --rm --network none --entrypoint sh sbx-dev-check -eu -c '
+            export UV_SYSTEM_CERTS=true UV_NATIVE_TLS=true
+            test "$(/opt/sbx-dev/bin/uv --version | cut -d " " -f 2)" = 0.14.0
+            /opt/sbx-dev/bin/uv venv --offline --python /opt/sbx-dev/python315/bin/python3.15 /tmp/sbx-uv-check
+            test "$(/tmp/sbx-uv-check/bin/python --version)" = "Python 3.15.3"
           '
 
       - name: Verify Serena 2.1 MCP symbol lookup
@@ -97,7 +118,7 @@ jobs:
               export SBX_AGENT_KIND=claude
               project="$(mktemp -d)"
               cd "$project"
-              git init -q
+              /opt/sbx-dev/bin/git init -q
               printf "def smoke_symbol():\n    return 42\n" > main.py
               /opt/sbx-dev/serena/bin/python /src/mixins/dev/configure-agent.py
               /opt/sbx-dev/serena/bin/python -B -c "

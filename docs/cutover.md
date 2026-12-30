@@ -1,5 +1,128 @@
 # V3 cutover evidence
 
+## Shared CLI and Git refresh candidate, 2026-12-30
+
+The old build stage installed Debian Git but the scratch payload never copied
+its executable or helpers. Native workloads could therefore expose different
+Git versions, or no Git at all. The new scoped prefix contains the full upstream
+command-line install (Git 2.x C core, no GUI/optional Rust/localized messages),
+its helper and template directories, and a wrapper that preserves the guest
+system Git configuration and keeps existing credential helpers reachable.
+No host Git config, host tools, Git repository format, network policy or
+existing sandbox has been changed. Vendor-owned local executable paths are
+not overwritten; real native PATH precedence is a separate acceptance check.
+
+| CLI | Selected upstream |
+| --- | --- |
+| [Git](https://www.kernel.org/pub/software/scm/git/) | 2.98.0 |
+| [Git LFS](https://github.com/git-lfs/git-lfs/releases/tag/v3.8.1) | 3.8.1 |
+| [GitHub CLI](https://github.com/cli/cli/releases/tag/v2.108.0) | 2.108.0 |
+| [jq](https://github.com/jqlang/jq/releases/tag/jq-1.8.2) | 1.8.2 |
+| [fd](https://github.com/sharkdp/fd/releases/tag/v10.5.2) | 10.5.2 |
+| [fzf](https://github.com/junegunn/fzf/releases/tag/v0.77.0) | 0.77.0 |
+| [ShellCheck](https://github.com/koalaman/shellcheck/releases/tag/v0.12.0) | 0.12.0 |
+| [shfmt](https://github.com/mvdan/sh/releases/tag/v3.15.0) | 3.15.0 |
+| [just](https://github.com/casey/just/releases/tag/1.60.0) | 1.60.0 |
+
+The Git source SHA256 matched the published kernel.org checksum list.
+All sixteen Linux release asset SHA256 values matched the respective
+upstream checksums or release asset digests (publisher signatures not
+independently verified). All eight arm64 prebuilt tools have 64 KiB aligned
+load segments; the installer checks for 16 KiB guest-page compatibility.
+The Git arm64 source build requests 64 KiB alignment. The jq configuration
+guard and vendor ripgrep policy remain intact.
+
+The Debian trixie-slim and Docker shell-docker current tag digests still match
+the existing pins. Debian's security tracker still reports issues for its
+[Git LFS](https://security-tracker.debian.org/tracker/source-package/git-lfs)
+and [GitHub CLI](https://security-tracker.debian.org/tracker/source-package/gh)
+packages; these are replaced with upstream pinned tools. APT resolves current
+supported curl/libcurl, OpenSSL, OpenSSH and CA packages at build time and
+prints their versions. There is no new upstream libssl/libc overlay or forced
+vendor OS upgrade. Guest curl, ssh and OpenSSL versions are logged during native
+smoke. Debian and vendor updates may still lag upstream; no blanket claim that
+every system package is fully patched is made.
+
+Local Linux amd64 verification compiled Git, downloaded and verified the real
+CLI archives, assembled their exported wrappers/ELF dependency closure in a
+temporary prefix, and passed the exported CLI regression: exact tool versions,
+Git HTTP(S) helper startup, repository ignore decisions, commit, file clone,
+linked worktree, actual Git LFS clean/smudge and jq's protected configuration
+guard (using a test-host interpreter for the guard only). The full scratch
+payload is now exercised in a clean Debian guest without build-stage Git in
+both hosted toolchain jobs. This clean-container check, actual ARM64 execution,
+native SBX PATH/agent authentication, and existing VM adoption remain pending
+until their respective tests run; no recreation or rollout is authorized.
+
+## Official kit refresh candidate, 2026-12-29
+
+Queried all numeric stable tags in each official Docker Hub repository,
+retrieved the selected manifests directly from Registry v2, and recomputed
+their SHA256 digests. Both Linux amd64 and arm64 manifests are present. The
+environment files pin the exact reviewed manifests (not mutable tags).
+
+| Official V3 artifact | Previous | Selected |
+| --- | --- | --- |
+| [Claude mixin](https://hub.docker.com/r/sbx/claude-mixin/tags), both profiles | 2.1.346 | 2.1.358 (`c61ad52c`) |
+| [Codex workload](https://hub.docker.com/r/sbx/codex/tags) | 0.177.3 | 0.180.0 (`395d6911`) |
+| [OpenCode mixin](https://hub.docker.com/r/sbx/opencode-mixin/tags) | 2.5.1 | 2.7.0 (`cffe3983`) |
+| [Antigravity workload](https://hub.docker.com/r/sbx/antigravity/tags) | 1.5.30 | 1.6.5 (`2c5206fd`) |
+| [Copilot workload](https://hub.docker.com/r/sbx/copilot/tags) | 1.0.125 | 1.0.129 (`8fd1ce3d`) |
+| [Junie workload](https://hub.docker.com/r/sbx/junie/tags) | 26.9.21 | 26.9.21 (`7acceebd`, retained) |
+
+The old and new V3 kit declarations were compared in full. Claude adds
+`Connection: close` to native MCP gateway install/startup registration; Codex
+makes gateway initialization required before the first turn. Codex, Antigravity
+and Copilot additionally derive a stable guest `/etc/machine-id` from the
+sandbox ID when missing. These lifecycle changes run within the guest. The
+remaining differences are provider/package versions. Network rules, credential
+targets/bindings, host-access capability declarations and workload/mixin
+identities are unchanged. Existing launch preflights remain mandatory; OpenCode's
+four required providers and Antigravity's native agent-context destination are
+unchanged.
+
+Junie's highest published version is still 26.9.21, but the numbered tag now
+resolves to another manifest (`426035a1`) with an unchanged kit declaration.
+Both platform child digests changed; the indices carry attestation-manifest
+descriptors, but the registry returned no OCI referrers. Retain the previously approved immutable digest rather than silently adopt
+another same-version rebuild without independent provenance verification.
+Registry digest checks establish artifact identity only; publisher signatures,
+source-kit builds and live model authentication are not verified by this review.
+Existing sandboxes are not automatically recreated. Native fixture and model
+smokes are required before merging the candidate.
+
+### Shared and optional developer toolchain refresh
+
+| Tool | Previous | Selected |
+| --- | --- | --- |
+| [Node.js LTS](https://nodejs.org/en/blog/release/v26.15.1) | 26.15.0 | 26.15.1 |
+| [pnpm](https://www.npmjs.com/package/pnpm/v/12.31.0) | 12.29.0 | 12.31.0 |
+| [Bun](https://www.npmjs.com/package/bun/v/1.5.0) | 1.4.5 | 1.5.0 |
+| [Playwright CLI](https://www.npmjs.com/package/@playwright/cli/v/0.1.27) | 0.1.26 | 0.1.27 |
+| [uv](https://github.com/astral-sh/uv/releases/tag/0.14.0) | 0.13.15 | 0.14.0 |
+| [yq](https://github.com/mikefarah/yq/releases/tag/v4.55.1) | 4.54.3 | 4.55.1 |
+| [Delve](https://github.com/go-delve/delve/releases/tag/v1.28.0) | 1.27.2 | 1.28.0 |
+| [Ruff (CI)](https://pypi.org/project/ruff/0.17.8/) | 0.14.1 | 0.17.8 |
+
+The official Node 26.15.1, Go 1.27.5 and Debian trixie-slim image indices
+were refreshed, with Linux amd64 and arm64 checked. The Debian image update
+also applies to the optional Java, .NET and private Junie trust mixins. The
+shell-docker template remains on the same immutable manifest. Both yq and
+uv release assets were downloaded and their SHA256 checked against the
+publisher's checksums on both architectures. Python 3.15.3, Serena 2.1.0
+on Python 3.14.11, Corepack 0.37.0, Go 1.27.5, the other Go tools, Temurin
+25.0.5.1+2, Maven 3.10.3, Gradle 9.9.4 and .NET 10.0.405 remain on their
+current stable versions; optional Java/.NET artifacts were reverified.
+The pnpm/Corepack shim separation and native strict version policy remain
+in place. uv 0.14 uses system trust through the supported system-certificate
+setting; the legacy variable remains for older vendor executables and
+needs native proxy smoke validation.
+
+Version expectations in CI and native smoke follow the selected pins.
+The hosted toolchain build covers both Linux architectures; it still needs
+to run on this candidate. This is not a native SBX runtime or authenticated
+model acceptance result and does not recreate any existing sandbox.
+
 ## Official kit refresh, 2026-11-20
 
 Docker Hub's published V3 artifacts were checked by immutable digest. Claude

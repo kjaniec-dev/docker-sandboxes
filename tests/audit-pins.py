@@ -133,7 +133,7 @@ def audit_kits():
 
 def audit_toolchain_candidates():
     # Resolve exact release tags (not floating latest) and verify both target platforms.
-    for repo, tag in (("library/node", "26.15.0-trixie-slim"),
+    for repo, tag in (("library/node", "26.15.1-trixie-slim"),
                       ("library/golang", "1.27.5-trixie")):
         digest = manifest(repo, tag)
         query = urlencode({"service": "registry.docker.io", "scope": f"repository:{repo}:pull"})
@@ -225,6 +225,39 @@ def audit_assets():
                 "candidate_sha256": candidate_sha, "published_digest": published,
             }), flush=True)
 
+
+
+def audit_cli_pins():
+    pins = json.loads((ROOT / "mixins/dev/cli-pins.json").read_text())
+    git = pins["git"]
+    # The canonical Git release mirror publishes a signed checksum list.
+    checksums, _ = fetch("https://www.kernel.org/pub/software/scm/git/sha256sums.asc")
+    name = git["url"].rsplit("/", 1)[1]
+    expected = re.search(
+        rf"^([a-f0-9]{{64}})\s+\*?{re.escape(name)}\s*$",
+        checksums.decode(), re.MULTILINE,
+    )
+    if expected is None or expected.group(1) != git["sha256"] or hash_asset(git["url"]) != git["sha256"]:
+        raise RuntimeError("Git source release checksum mismatch")
+    print(json.dumps({"kind": "cli-source", "name": "git", "version": git["version"],
+                      "sha256": git["sha256"]}), flush=True)
+    for name, tool in pins["tools"].items():
+        if set(tool["platforms"]) != {"amd64", "arm64"}:
+            raise RuntimeError(f"missing CLI target architecture: {name}")
+        for arch, artifact in tool["platforms"].items():
+            parsed = urlsplit(artifact["url"])
+            match = re.fullmatch(r"/([^/]+/[^/]+)/releases/download/([^/]+)/([^/]+)", parsed.path)
+            if parsed.scheme != "https" or parsed.netloc != "github.com" or not match:
+                raise RuntimeError(f"unexpected CLI release URL: {name}")
+            repo, tag, asset = match.groups()
+            release = get_json(f"https://api.github.com/repos/{repo}/releases/tags/{tag}")
+            if release.get("draft") or release.get("prerelease"):
+                raise RuntimeError(f"CLI release is not stable: {name}/{tag}")
+            published = next((item.get("digest") for item in release["assets"] if item["name"] == asset), None)
+            if published != "sha256:" + artifact["sha256"] or hash_asset(artifact["url"]) != artifact["sha256"]:
+                raise RuntimeError(f"CLI release asset checksum mismatch: {name}/{arch}")
+            print(json.dumps({"kind": "cli-package", "name": name, "version": tool["version"],
+                              "arch": arch, "sha256": artifact["sha256"]}), flush=True)
 
 
 def published_checksum(url, length):
@@ -406,6 +439,7 @@ if __name__ == "__main__":
     audit_kits()
     audit_bases()
     audit_assets()
+    audit_cli_pins()
     audit_junie_rebuild()
     audit_distributions()
     audit_package_versions()

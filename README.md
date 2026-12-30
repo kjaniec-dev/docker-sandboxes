@@ -143,6 +143,25 @@ verification.
 Client Claude uses host-only token resolution and a sandbox-scoped native placeholder; ADC is not
 mounted. The flow applies only to client Claude, not personal agents or client Copilot.
 
+## Personal project workflows
+
+Configure owner-approved project profiles once per checkout, including native
+CPU and RAM limits, optional SDK/cache kits, and existing MCP registrations.
+Additional workspaces are read-only; opt into native clone mode for isolated
+backend tasks. For parallel agents on distinct worktrees, opt into `SBX_LANE`
+without changing the common project hash. Normal launches and existing sandbox
+identities stay unchanged.
+
+```bash
+SBX_CLONE=1 codex-sbx
+SBX_DOTNET=1 SBX_LANE=sol codex-sbx
+python3 bin/sbx-status.py overview --kits --preview
+```
+
+See [project profiles and clone mode](docs/project-workflows.md) and
+[local resource overview](docs/status.md). The overview only reads native
+inventory, disk accounting and optional dry-run cleanup candidates.
+
 ## Optional Docker Sandboxes 0.53 features
 
 SBX 0.53 introduces local disk reports, Claude in Chrome and opt-in auto-assigned
@@ -206,7 +225,7 @@ SBX_DOTNET=1 claude-sbx
 
 The opt-in .NET 10.0.405 SDK mixin uses a separate -dotnet sandbox name and only
 enables public NuGet HTTPS for that sandbox. Persistent cache also stores NuGet
-packages. The shared toolchain uses pnpm 12.29.0 and native strict version policy.
+packages. The shared toolchain uses pnpm 12.31.0 and native strict version policy.
 Projects must adapt their packageManager and lockfile; no legacy compatibility layer. See the [0.56 guide](docs/upgrade-sbx-0.56.md).
 
 ## Native lifecycle and authentication
@@ -322,6 +341,31 @@ It exports tools and their scoped dependencies without replacing the workload's 
 Node, npm, Go and Python fallbacks are enabled only when the workload lacks them; existing runtimes
 remain in use. A broken workload uv/uvx is replaced with the baked working binary only when its
 version probe fails.
+
+The shared kit also exports the complete Git 2.98.0 CLI installation (including
+HTTP(S) helpers, templates and scripts), Git LFS 3.8.1, GitHub CLI 2.108.0, jq
+1.8.2, fd 10.5.2, fzf 0.77.0, ShellCheck 0.12.0, shfmt 3.15.0 and just 1.60.0.
+The manifest at `mixins/dev/cli-pins.json` locks release asset SHA256 values
+for both architectures; a copy is available in the guest at
+`/opt/sbx-dev/cli-pins.json`. Git uses the stable C build (no GUI or optional
+Rust subsystem), with `/etc/gitconfig` and the guest trust store unchanged.
+The kit does not replace vendor-owned local Git/credential entry points.
+
+Check the effective executable **inside a newly provisioned sandbox**:
+
+```bash
+git --version
+git --exec-path
+git lfs version
+gh --version
+/opt/sbx-dev/bin/git --version  # exact shipped tool, independent of PATH
+```
+
+The host's Git used by SBX and the launcher's optional audit is separate.
+Existing sandboxes do not receive new binaries automatically. The pinned
+Debian/official workload bases remain unchanged; APT supplies the latest
+available supported libraries for building and the scoped tool dependency
+closures, not a guest-wide OS upgrade.
 
 Ripgrep comes from each workload's base image (`/usr/bin/rg`); the shared mixin does not
 install or export another copy. Claude uses its default built-in search configuration.

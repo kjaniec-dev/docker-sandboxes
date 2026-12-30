@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host-only SBX 0.56 utilities. No automatic policy or credential changes."""
+"""Host-only SBX 0.57+ utilities. No automatic policy or credential changes."""
 import argparse
 import ipaddress
 import json
@@ -7,6 +7,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+from host_tools import executable
 
 
 class Failure(Exception):
@@ -32,8 +34,8 @@ def port(value):
 def native(*args):
     try:
         result = subprocess.run(
-            ["sbx", "--no-input", *args], stdin=subprocess.DEVNULL,
-            capture_output=True, text=True, timeout=60, check=False,
+            [executable("sbx"), "--no-input", *args], stdin=subprocess.DEVNULL,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Failure("SBX unavailable or timed out") from exc
@@ -154,6 +156,181 @@ def status(sandbox):
     return result
 
 
+
+# The native disk command's default table is a summary (its JSON/YAML forms also
+# contain detailed per-resource data). Copy only recognized summary columns and
+# values; never emit arbitrary native output or guess a missing measurement.
+DISK_TYPES = {
+    "images": "images", "containers": "containers", "local volumes": "volumes",
+    "volumes": "volumes", "managed volumes": "volumes", "kit cache": "kit_registry_cache",
+    "kit registry cache": "kit_registry_cache",
+}
+DISK_COUNT = r"(?:[0-9]+|unknown|n/a|[-—])"
+DISK_SIZE = r"(?:[0-9]+(?:\.[0-9]+)?\s*(?:B|[KMGTPE]i?B)|unknown|n/a|[-—])"
+DISK_ROW = re.compile(
+    rf"^\s*({'|'.join(DISK_TYPES)})\s+({DISK_COUNT})\s+({DISK_COUNT})\s+"
+    rf"({DISK_SIZE})\s+({DISK_SIZE}(?:\s*\([0-9]+(?:\.[0-9]+)?%\))?)\s*$",
+    re.IGNORECASE,
+)
+SAFE_TOKEN = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,255}")
+STATES = {"running", "running (not responding)", "starting", "stopping", "stopped",
+          "created", "paused", "exited", "failed", "dead", "unknown", "error", "removing"}
+KIT_REPO = r"(?:docker\.io/)?sbx/[a-z0-9][a-z0-9._-]*"
+KIT_VERSION = r"[vV]?[0-9]+(?:\.[0-9]+){1,3}(?:[-+][a-zA-Z0-9.-]+)?"
+KIT_DIGEST = r"sha256:[0-9a-f]{64}"
+KIT_REF = re.compile(rf"{KIT_REPO}(?::{KIT_VERSION}|@{KIT_DIGEST})")
+
+
+def disk_usage():
+    report = {"status": "unavailable", "resources": {}, "source": "sbx df --format table",
+              "note": "Reclaimable estimates are not guaranteed savings; host mounts, logs and other caches are excluded."}
+    try:
+        output = native("df", "--format", "table")
+    except Failure:
+        return report
+    # Require the actual summary header; don't interpret similarly formatted
+    # lines in unrelated output. Additional detail columns aren't consumed.
+    if not any(line.strip().split() == ["TYPE", "TOTAL", "ACTIVE", "SIZE", "RECLAIMABLE"]
+               for line in output.splitlines()):
+        return report
+    resources = report["resources"]
+    for line in output.splitlines():
+        match = DISK_ROW.fullmatch(line)
+        if match:
+            label, total, active, size, reclaimable = match.groups()
+            key = DISK_TYPES[label.lower()]
+            resources[key] = {"total": total, "active": active, "size": size, "reclaimable": reclaimable}
+    if resources:
+        report["status"] = "available" if len(resources) == 4 else "partial"
+    return report
+
+
+def inventory_item(row):
+    result = {}
+    for key in ("name", "id", "agent"):
+        value = row.get(key)
+        if isinstance(value, str) and SAFE_TOKEN.fullmatch(value):
+            result[key] = value
+    for key in ("state", "status"):
+        value = row.get(key)
+        if isinstance(value, str):
+            result[key] = value.lower() if value.lower() in STATES else "unknown"
+    for key in ("cpus", "memory", "memory_bytes"):
+        value = row.get(key)
+        if type(value) is int and value >= 0:
+            result[key] = value
+    if type(row.get("detached")) is bool:
+        result["detached"] = row["detached"]
+    return result
+
+
+def declared_kits():
+    """Report literal official OCI pins in this checkout, not installed versions."""
+    root = Path(__file__).resolve().parents[1]
+    result = []
+    # Match the existing literal pin syntax only (no YAML evaluation, no project
+    # configuration files, no registry lookups or kit inspection/builds).
+    for path in sorted((root / "env").glob("*/*.sbxenv.yaml")):
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except (OSError, UnicodeError):
+            continue
+        for index, line in enumerate(lines):
+            match = re.fullmatch(rf"\s+-\s+({KIT_REPO}@{KIT_DIGEST})\s*", line)
+            if not match:
+                continue
+            item = {"environment": path.relative_to(root).as_posix(), "reference": match[1]}
+            if index and lines[index - 1].lstrip().startswith("# Official "):
+                version = re.search(rf"\b({KIT_VERSION})(?=,|\s|$)", lines[index - 1])
+                if version:
+                    item["documented_version"] = version[1]
+            result.append(item)
+    return result
+
+
+def effective_kits(sandbox):
+    result = {"status": "unavailable", "references": []}
+    try:
+        inspected = structured("inspect", sandbox, "--format", "json")
+    except Failure:
+        return result
+    # Native inspect is documented to report kits, but internal schema can
+    # change. Only copy recognized official OCI references (never local kit
+    # paths, arbitrary URLs, environment, credentials, mounts, or logs).
+    if isinstance(inspected, list) and len(inspected) == 1:
+        inspected = inspected[0]
+    kits = inspected.get("kits") if isinstance(inspected, dict) else None
+    if not isinstance(kits, list):
+        return result
+    for kit in kits:
+        reference = kit if isinstance(kit, str) else (
+            kit.get("reference") or kit.get("source") if isinstance(kit, dict) else None
+        )
+        if not isinstance(reference, str) or not KIT_REF.fullmatch(reference):
+            continue
+        item = {"reference": reference}
+        if isinstance(kit, dict):
+            version = kit.get("version")
+            if isinstance(version, str) and re.fullmatch(KIT_VERSION, version):
+                item["version"] = version
+            digest = kit.get("digest")
+            if isinstance(digest, str) and re.fullmatch(KIT_DIGEST, digest):
+                item["digest"] = digest
+        result["references"].append(item)
+    if result["references"]:
+        result["status"] = "available" if len(result["references"]) == len(kits) else "partial"
+    return result
+
+
+def prune_candidates(*args, sandbox_names=False):
+    result = {"status": "unavailable", "candidate_count": None, "candidates": []}
+    try:
+        # Do not let callers select a write operation, flags or broad filters.
+        values = structured(*args, "--dry-run", "--format", "json")
+        if isinstance(values, dict):
+            values = values.get("candidates")
+        values = rows(values)
+    except Failure:
+        return result
+    for row in values:
+        item = {}
+        if sandbox_names:
+            value = row.get("name")
+            if isinstance(value, str) and SAFE_TOKEN.fullmatch(value):
+                item["name"] = value
+        else:
+            for key in ("id", "digest", "reference"):
+                value = row.get(key)
+                if isinstance(value, str) and (re.fullmatch(KIT_DIGEST, value) or KIT_REF.fullmatch(value)):
+                    item[key] = value
+        if item:
+            result["candidates"].append(item)
+    result["candidate_count"] = len(values)
+    result["status"] = "available" if len(result["candidates"]) == len(values) else "partial"
+    return result
+
+
+def prune_preview():
+    return {"sandboxes": prune_candidates("prune", sandbox_names=True),
+            "templates": prune_candidates("template", "prune"),
+            "note": "Native dry runs only; candidates and reclaimable estimates can change. Nothing removed."}
+
+
+def overview(*, include_kits=False, include_preview=False):
+    result = {"version": version(), "sandboxes": [], "declared_kits": declared_kits(),
+              "effective_kits": {"status": "unavailable (use --kits to inspect)"}}
+    result["sandboxes"] = [inventory_item(row) for row in inventory()]
+    if include_kits:
+        result["effective_kits"] = {"status": "per-sandbox", "sandboxes": [
+            {"name": row["name"], **effective_kits(row["name"])}
+            for row in result["sandboxes"] if "name" in row
+        ]}
+    result["disk"] = disk_usage()
+    if include_preview:
+        result["prune_preview"] = prune_preview()
+    return result
+
+
 def doctor():
     report = {"version": version(), "settings": {}}
     for key in ("browser.enabled", "ssh.agentForwardingEnabled"):
@@ -182,6 +359,9 @@ def main():
         sub = subs.add_parser(command)
         sub.add_argument("sandbox", type=name)
     subs.add_parser("doctor")
+    overview_parser = subs.add_parser("overview", help="read-only local inventory, declared kit pins and disk summary")
+    overview_parser.add_argument("--kits", action="store_true", help="inspect each sandbox for reported official kit references")
+    overview_parser.add_argument("--preview", action="store_true", help="include native dry-run cleanup candidates")
     for command in ("publish", "unpublish"):
         sub = subs.add_parser(command)
         sub.add_argument("sandbox", type=name)
@@ -196,6 +376,8 @@ def main():
             result = status(args.sandbox)
         elif args.command == "doctor":
             result = doctor()
+        elif args.command == "overview":
+            result = overview(include_kits=args.kits, include_preview=args.preview)
         else:
             version()
             if args.command == "identity":

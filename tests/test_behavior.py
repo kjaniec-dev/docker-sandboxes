@@ -80,9 +80,11 @@ elif args[:2] == ["settings", "get"]:
     sys.exit(0)
 elif args[:2] == ["env", "run"]:
     sys.exit(int(os.environ.get("SBX_TEST_ENV_EXIT", "0")))
-elif args[:3] == ["mcp", "load", "context7"]:
+elif args[:2] == ["mcp", "load"]:
     if len(args) != 5 or args[3] != "--sandbox":
-        sys.exit("unexpected Context7 load arguments")
+        sys.exit("unexpected MCP load arguments")
+    if args[2] == os.environ.get("SBX_TEST_FAILED_PROJECT_MCP"):
+        sys.exit(23)
     sys.exit(int(os.environ.get("SBX_TEST_MCP_LOAD_EXIT", "0")))
 elif args[:3] == ["secret", "ls", "--sandbox"]:
     entries = json.loads(os.environ.get("SBX_TEST_CUSTOM_SECRETS", json.dumps([{
@@ -109,7 +111,7 @@ elif args[:1] != ["run"]:
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_JAVA", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
+        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_LANE", "SBX_CLONE", "SBX_PROJECT_PROFILE", "SBX_TEST_FAILED_PROJECT_MCP", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_JAVA", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
             self.environ.pop(key, None)
         self.environ.update(HOME=str(self.home), PATH=str(self.tools) + os.pathsep + os.environ["PATH"],
                             SBX_TEST_LOG=str(self.log), SBX_GIT_AUDIT="strict",
@@ -137,6 +139,278 @@ elif args[:1] != ["run"]:
     def assert_no_launch(self, result):
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(any(call["argv"][:2] == ["env", "run"] or call["argv"][:1] == ["run"] for call in self.calls()))
+
+    def write_project_profiles(self, profiles):
+        config = self.home / ".config" / "docker-sandboxes"
+        config.mkdir(parents=True, exist_ok=True)
+        (config / "projects.json").write_text(json.dumps(profiles), encoding="utf-8")
+        return config
+
+    def project_overlay(self, provision):
+        paths = [Path(arg) for arg in provision if arg.endswith(".sbxenv.yaml")]
+        return json.loads(paths[-1].read_text(encoding="utf-8"))
+
+    def provision_name(self):
+        args = self.operation(["env", "run"])["argv"]
+        name = args[args.index("--name") + 1]
+        self.assertEqual(self.operation(["run"])["argv"][2], name)
+        self.assertEqual(self.operation(["mcp", "load", "context7"])["argv"][-1], name)
+        return name
+
+    def test_project_lane_identity_and_worktree_routing(self):
+        self.commit_all()
+        linked = self.repo / ".worktrees" / "sol"
+        args = ["worktree", "add", "-qb", "sol", str(linked)]
+        if os.name == "nt":
+            args.insert(2, "--relative-paths")
+        self.git(*args)
+        env = {"SBX_GIT_AUDIT": "off", "SBX_DOTNET": "1"}
+        self.assertEqual(self.launch(env=env).returncode, 0)
+        default = self.provision_name()
+        self.reset_log()
+        result = self.launch(cwd=linked, env=env | {"SBX_LANE": "sol"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sol = self.provision_name()
+        self.assertEqual(sol, default + "-lane-sol")
+        provision = self.operation(["env", "run"])["argv"]
+        self.assertIn("workspace=" + str(self.repo), provision)
+        run = self.operation(["run"])["argv"]
+        self.assertEqual(run[run.index("--workdir") + 1],
+                         ".worktrees/sol" if os.name == "nt" else str(linked))
+        self.reset_log()
+        self.assertEqual(self.launch(env=env | {"SBX_LANE": "sol"}).returncode, 0)
+        self.assertEqual(self.provision_name(), sol)
+        self.reset_log()
+        self.assertEqual(self.launch(env=env | {"SBX_LANE": "astra"}).returncode, 0)
+        self.assertEqual(self.provision_name(), default + "-lane-astra")
+        self.reset_log()
+        self.assertEqual(self.launch("claude", env=env | {"SBX_LANE": "sonnet"}).returncode, 0)
+        self.assertTrue(self.provision_name().startswith("claude-"))
+        self.assertTrue(self.provision_name().endswith("-lane-sonnet"))
+        self.reset_log()
+        self.assertEqual(self.launch(env=env | {"SBX_LANE": ""}).returncode, 0)
+        self.assertEqual(self.provision_name(), default)
+
+    def test_project_lane_maximum_identity_preserves_configs(self):
+        self.commit_all()
+        self.write_project_profiles({str(self.repo): {
+            "clone": True, "cpus": 4, "java": True, "dotnet": True,
+            "persistentCache": True, "autoPorts": True,
+        }})
+        env = {"SBX_LANE": "abcdefghijklmnop"}
+        result = self.launch("antigravity", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        first = self.provision_name()
+        self.assertLessEqual(len(first), 63)
+        self.assertTrue(first.endswith("-lane-abcdefghijklmnop"))
+        self.reset_log()
+        self.assertEqual(self.launch("antigravity", env=env).returncode, 0)
+        self.assertEqual(self.provision_name(), first)
+        self.reset_log()
+        self.assertEqual(self.launch("antigravity", env=env | {"SBX_DOTNET": "0"}).returncode, 0)
+        self.assertNotEqual(self.provision_name(), first)
+        self.reset_log()
+        self.assertEqual(self.launch("antigravity", env=env | {"SBX_LANE": "abcdefghijklmnoq"}).returncode, 0)
+        self.assertNotEqual(self.provision_name(), first)
+
+    def test_project_lane_invalid_never_provisions(self):
+        for lane in ("-bad", "Bad", "bad/lane", "bad lane", "bad--lane", "a" * 17, "bad_1", "bad\n"):
+            self.reset_log()
+            result = self.launch(env={"SBX_LANE": lane})
+            self.assert_no_launch(result)
+            self.assertIn("SBX_LANE", result.stderr)
+
+    def test_project_lane_alias_preserves_existing_name(self):
+        env = {"SBX_DOTNET": "1", "SBX_GIT_AUDIT": "off"}
+        self.assertEqual(self.launch(env=env).returncode, 0)
+        default = self.provision_name()
+        self.write_project_profiles({str(self.repo): {
+            "laneAliases": {"codex": {"astra": {"suffix": "kit-dotnet", "features": ["dotnet"]},
+                                      "sol": {"suffix": "sol", "features": ["dotnet"]}},
+                            "claude": {"opus": {"suffix": "dotnet", "features": ["dotnet"]},
+                                       "sonnet": {"suffix": "sonnet", "features": ["dotnet"]}}}
+        }})
+        for agent, lane, suffix in (("codex", "astra", "kit-dotnet"), ("codex", "sol", "sol"),
+                                    ("claude", "opus", "dotnet"), ("claude", "sonnet", "sonnet")):
+            self.reset_log()
+            result = self.launch(agent, env=env | {"SBX_LANE": lane})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            expected = default.removesuffix("-kit-dotnet").replace("codex-", agent + "-", 1) + "-" + suffix
+            self.assertEqual(self.provision_name(), expected)
+        self.reset_log()
+        self.assertEqual(self.launch(env=env | {"SBX_LANE": "sol", "SBX_PROJECT_PROFILE": "off"}).returncode, 0)
+        self.assertEqual(self.provision_name(), default + "-lane-sol")
+        self.reset_log()
+        self.assertEqual(self.launch(env=env).returncode, 0)
+        self.assertEqual(self.provision_name(), default)
+        self.reset_log()
+        result = self.launch(env=env | {"SBX_LANE": "sol", "SBX_DOTNET": "0"})
+        self.assert_no_launch(result)
+        self.assertIn("features", result.stderr)
+
+    def test_project_lane_alias_cannot_shadow_different_standard_features(self):
+        self.write_project_profiles({str(self.repo): {
+            "laneAliases": {"codex": {"sol": {"suffix": "kit-java", "features": ["dotnet"]}}}
+        }})
+        result = self.launch(env={"SBX_LANE": "sol", "SBX_DOTNET": "1"})
+        self.assert_no_launch(result)
+        self.assertIn("features", result.stderr)
+
+    def test_project_lane_alias_invalid_never_provisions(self):
+        valid = {"suffix": "sol", "features": []}
+        for settings in ({"laneAliases": {"codex": {"sol": {"suffix": "../other", "features": []}}}},
+                         {"laneAliases": {"codex": {"sol": {"suffix": "lane-astra", "features": []}}}},
+                         {"laneAliases": {"codex": {"sol": {"suffix": "kit-clone", "features": []}}}},
+                         {"laneAliases": {"codex": {"sol": {"suffix": "kit-p12345678", "features": []}}}},
+                         {"laneAliases": {"codex": {"sol": valid, "astra": valid}}},
+                         {"laneAliases": {"unknown": {"sol": valid}}},
+                         {"laneAliases": {"codex": {"Sol": valid}}},
+                         {"laneAliases": {"codex": {"sol": "sol"}}},
+                         {"laneAliases": {"codex": {"sol": {"suffix": "sol", "features": ["unknown"]}}}},
+                         {"laneAliases": {"codex": {"sol": valid}}, "cpus": 4},
+                         {"laneAliases": {"codex": {"sol": valid}}, "clone": True},
+                         {"laneAliases": {"codex": {"sol": valid}}, "mcp": ["unity"]}):
+            with self.subTest(settings=settings):
+                self.reset_log()
+                self.write_project_profiles({str(self.repo): settings})
+                self.assert_no_launch(self.launch(env={"SBX_LANE": "sol"}))
+
+    def test_project_profile_applies_native_settings_and_reuses_identity(self):
+        assets = self.base / "shared docs"
+        assets.mkdir()
+        config = self.write_project_profiles({str(self.repo): {
+            "cpus": 4, "memory": "8g", "dotnet": True, "persistentCache": True,
+            "mcp": ["unity", "blender-lab"], "readOnlyWorkspaces": [str(assets)],
+        }})
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        provision = self.operation(["env", "run"])["argv"]
+        name = provision[provision.index("--name") + 1]
+        self.assertIn("-cache-dotnet", name)
+        self.assertLessEqual(len(name), 63)
+        self.assertIn(str(ROOT / "env/features/dotnet.sbxenv.yaml"), provision)
+        self.assertIn(str(ROOT / "env/features/persistent-cache.sbxenv.yaml"), provision)
+        document = self.project_overlay(provision)
+        self.assertEqual(document["sandboxOptions"], {"cpus": 4, "memory": "8g"})
+        self.assertEqual(document["additionalWorkspaces"],
+                         [{"path": str(assets), "readOnly": True}])
+        self.assertTrue(any(str(config) in arg and arg.endswith(".sbxenv.yaml") for arg in provision))
+        self.assertEqual([x["argv"][2] for x in self.calls() if x["argv"][:2] == ["mcp", "load"]],
+                         ["context7", "unity", "blender-lab"])
+        self.assertFalse(any(x["argv"][:2] == ["mcp", "add"] for x in self.calls()))
+        self.reset_log()
+        self.assertEqual(self.launch().returncode, 0)
+        self.assertEqual(self.operation(["env", "run"])["argv"], provision)
+        self.reset_log()
+        self.write_project_profiles({str(self.repo): {"cpus": 6, "memory": "8g",
+                                                     "dotnet": True, "persistentCache": True}})
+        self.assertEqual(self.launch().returncode, 0)
+        args = self.operation(["env", "run"])["argv"]
+        self.assertNotEqual(args[args.index("--name") + 1], name)
+
+    def test_project_profile_flags_explicit_override_and_opt_out(self):
+        self.write_project_profiles({str(self.repo): {"java": True, "dotnet": True, "cpus": 4}})
+        result = self.launch(env={"SBX_DOTNET": "0", "SBX_PERSISTENT_CACHE": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = self.operation(["env", "run"])["argv"]
+        self.assertNotIn(str(ROOT / "env/features/dotnet.sbxenv.yaml"), args)
+        self.assertIn(str(ROOT / "env/features/java.sbxenv.yaml"), args)
+        self.assertIn(str(ROOT / "env/features/persistent-cache.sbxenv.yaml"), args)
+        self.reset_log()
+        self.assertEqual(self.launch(env={"SBX_PROJECT_PROFILE": "off"}).returncode, 0)
+        args = self.operation(["env", "run"])["argv"]
+        self.assertNotIn(str(ROOT / "env/features/java.sbxenv.yaml"), args)
+        self.assertNotIn(str(ROOT / "env/features/dotnet.sbxenv.yaml"), args)
+        self.assertFalse(any("projects" in arg and arg.endswith(".sbxenv.yaml") for arg in args))
+
+    def test_project_profile_exact_repository_identity(self):
+        sibling = self.base / "other" / self.repo.name
+        sibling.mkdir(parents=True)
+        self.git("init", "-q", cwd=sibling)
+        (sibling / ".gitignore").write_text(".worktrees/\n")
+        self.write_project_profiles({str(sibling): {"dotnet": True}})
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = self.operation(["env", "run"])["argv"]
+        self.assertNotIn(str(ROOT / "env/features/dotnet.sbxenv.yaml"), args)
+
+    def test_clone_mode_uses_distinct_identity_and_native_workspace(self):
+        self.commit_all()
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        direct = self.operation(["env", "run"])["argv"]
+        self.reset_log()
+        result = self.launch(env={"SBX_CLONE": "1"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        clone = self.operation(["env", "run"])["argv"]
+        self.assertNotEqual(direct[direct.index("--name") + 1], clone[clone.index("--name") + 1])
+        self.assertIn("-clone", clone[clone.index("--name") + 1])
+        self.assertEqual(self.project_overlay(clone)["workspace"],
+                         {"path": "${{ env.args.workspace }}", "clone": True})
+        self.reset_log()
+        self.write_project_profiles({str(self.repo): {"clone": True}})
+        self.assertEqual(self.launch(env={"SBX_CLONE": "0"}).returncode, 0)
+        args = self.operation(["env", "run"])["argv"]
+        self.assertEqual(args[args.index("--name") + 1], direct[direct.index("--name") + 1])
+
+    def test_maximum_project_suffix_keeps_native_name_valid(self):
+        self.commit_all()
+        self.write_project_profiles({str(self.repo): {
+            "clone": True, "cpus": 4, "java": True, "dotnet": True,
+            "persistentCache": True, "autoPorts": True,
+        }})
+        result = self.launch("antigravity")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        args = self.operation(["env", "run"])["argv"]
+        name = args[args.index("--name") + 1]
+        self.assertLessEqual(len(name), 63)
+        self.assertIn("-ports-cache-dotnet-java-clone-p", name)
+
+    def test_project_generated_overlay_tamper_fails_before_provision(self):
+        self.write_project_profiles({str(self.repo): {"memory": "8g"}})
+        self.assertEqual(self.launch().returncode, 0)
+        provision = self.operation(["env", "run"])["argv"]
+        paths = [Path(arg) for arg in provision if arg.endswith(".sbxenv.yaml")]
+        paths[-1].write_text("{}", encoding="utf-8")
+        self.reset_log()
+        result = self.launch()
+        self.assert_no_launch(result)
+        self.assertIn("generated project environment changed", result.stderr)
+
+    def test_clone_mode_refuses_linked_worktree(self):
+        self.commit_all()
+        linked = self.repo / ".worktrees" / "topic"
+        self.git("worktree", "add", "--relative-paths", "-qb", "topic", str(linked))
+        result = self.launch(cwd=linked, env={"SBX_CLONE": "1"})
+        self.assert_no_launch(result)
+        self.assertIn("clone mode", result.stderr.lower())
+
+    def test_project_config_rejects_unknown_fields_and_invalid_values(self):
+        for profile in ({"cpus": True}, {"memory": "128m"}, {"dotnet": "true"},
+                        {"mcp": ["--unsafe"]}, {"lifecycle": {}}, {"clone": "yes"},
+                        {"readOnlyWorkspaces": [str(self.repo)]},
+                        {"readOnlyWorkspaces": [str(self.home)]},
+                        {"readOnlyWorkspaces": [str(ROOT)]},
+                        {"readOnlyWorkspaces": ["relative"]}):
+            with self.subTest(profile=profile):
+                self.reset_log()
+                self.write_project_profiles({str(self.repo): profile})
+                self.assert_no_launch(self.launch())
+
+    def test_project_config_refuses_config_in_mounted_worktree(self):
+        config = self.repo / "settings" / "docker-sandboxes"
+        config.mkdir(parents=True)
+        (config / "projects.json").write_text(json.dumps({str(self.repo): {"cpus": 4}}))
+        result = self.launch(env={"XDG_CONFIG_HOME": str(config.parent)})
+        self.assert_no_launch(result)
+        self.assertIn("outside", result.stderr.lower())
+
+    def test_failed_project_mcp_does_not_attach_agent(self):
+        self.write_project_profiles({str(self.repo): {"mcp": ["blender-lab"]}})
+        result = self.launch(env={"SBX_TEST_FAILED_PROJECT_MCP": "blender-lab"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("blender-lab", result.stderr)
+        self.assertFalse(any(x["argv"][:1] == ["run"] for x in self.calls()))
 
     def test_supported_version_floor_and_newer_releases(self):
         for version in ("v0.57.0", "v0.57.1", "v1.0.0", "v0.57.0+build.5"):

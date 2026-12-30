@@ -19,27 +19,41 @@ def write_wrapper(root, name, target):
                  '" "$sbx_jq_arg" || exit $?\n'
                  '  fi\n'
                  'done\n')
-    wrapper.write_text('#!/bin/sh\nexport LD_LIBRARY_PATH="' + str(root / "lib") +
+    # Git and LFS must resolve each other from the same kit while keeping
+    # vendor credential helpers and the original PATH available afterward.
+    path = ('export PATH="' + str(root / "bin") + ':$PATH"\n'
+            if name in {"git", "git-lfs"} else "")
+    wrapper.write_text('#!/bin/sh\n' + path + 'export LD_LIBRARY_PATH="' + str(root / "lib") +
                        '${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n'
                        'export FONTCONFIG_FILE="' + str(root / "fonts.conf") +
                        '"\n' + guard + 'exec "' + target + '" "$@"\n')
     wrapper.chmod(0o755)
 
 
-def main():
-    root = Path("/opt/sbx-dev")
-    shutil.copy2(next(Path("/tmp").glob("uv-*/uvx")), root / "bin/uvx")
-    lib = root / "lib"
-    lib.mkdir()
+def create_cli_wrappers(root):
     executables = root / "libexec"
-    executables.mkdir()
-    for name in ("fdfind", "fzf", "just", "shellcheck", "shfmt", "sqlite3", "redis-cli",
-                 "tree", "wget", "ssh", "git-lfs", "zip", "unzip", "make", "gh", "jq"):
-        shutil.copy2(shutil.which(name), executables / name)
-    shutil.copy2(next(Path("/usr/lib/postgresql").glob("*/bin/psql")), executables / "psql")
+    targets = {path.name: str(path) for path in executables.iterdir()}
+    targets.update(fdfind=str(executables / "fd"), git=str(root / "git/bin/git"),
+                   serena=str(root / "serena/bin/serena"))
+    # Keep vendor runtimes intact. Expose pinned development toolchains explicitly.
+    targets.update(node26=str(root / "node/bin/node"), go127=str(root / "go/bin/go"))
+    for name, target in targets.items():
+        write_wrapper(root, name, target)
+
+
+def collect_dependencies(root):
+    lib = root / "lib"
+    lib.mkdir(exist_ok=True)
+    seen = set()
     for path in list(root.rglob("*")):
         if not path.is_file() or lib in path.parents:
             continue
+        # Git installs many hardlinked helper names: inspect each inode once.
+        stat = path.stat()
+        identity = (stat.st_dev, stat.st_ino)
+        if identity in seen:
+            continue
+        seen.add(identity)
         with path.open("rb") as stream:
             if stream.read(4) != b"\x7fELF":
                 continue
@@ -50,15 +64,20 @@ def main():
                 continue
             if not (lib / name).exists():
                 shutil.copy2(source, lib / name, follow_symlinks=True)
+
+
+def main():
+    root = Path("/opt/sbx-dev")
+    shutil.copy2(next(Path("/tmp").glob("uv-*/uvx")), root / "bin/uvx")
+    executables = root / "libexec"
+    executables.mkdir(exist_ok=True)
+    for name in ("sqlite3", "redis-cli", "tree", "wget", "ssh", "zip", "unzip", "make"):
+        shutil.copy2(shutil.which(name), executables / name)
+    shutil.copy2(next(Path("/usr/lib/postgresql").glob("*/bin/psql")), executables / "psql")
+    collect_dependencies(root)
     shutil.copytree("/usr/share/fonts/truetype", root / "fonts")
     (root / "fonts.conf").write_text('<fontconfig><dir>/opt/sbx-dev/fonts</dir><cachedir>/tmp/sbx-dev-font-cache</cachedir></fontconfig>\n')
-    targets = {path.name: str(path) for path in executables.iterdir()}
-    targets.update(fd=str(executables / "fdfind"), serena=str(root / "serena/bin/serena"))
-    # Keep vendor runtimes intact. Expose the pinned development toolchains
-    # explicitly even when an official agent already supplies an older runtime.
-    targets.update(node26=str(root / "node/bin/node"), go127=str(root / "go/bin/go"))
-    for name, target in targets.items():
-        write_wrapper(root, name, target)
+    create_cli_wrappers(root)
     npm = root / "bin/npm26"
     npm.write_text('#!/bin/sh\nexec /opt/sbx-dev/bin/node26 /opt/sbx-dev/node/lib/node_modules/npm/bin/npm-cli.js "$@"\n')
     npm.chmod(0o755)

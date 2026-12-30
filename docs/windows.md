@@ -48,7 +48,16 @@ agy-sbx
 $env:SBX_DOTNET = "1" # optional, separate identity; e.g. Unity/Godot C# projects
 codex-sbx
 Remove-Item Env:SBX_DOTNET
+
+# From a separate linked worktree, select an independent lane identity.
+$env:SBX_DOTNET = "1"
+$env:SBX_LANE = "sol"
+codex-sbx
+Remove-Item Env:SBX_LANE, Env:SBX_DOTNET
 ```
+
+See [parallel lanes and name aliases](project-workflows.md#parallel-agent-lanes-in-the-same-project)
+for optional reuse of existing names and the shared-workspace caveat.
 
 All optional features remain off unless explicitly enabled. No host paths,
 credentials or network grants are copied implicitly. The recursive Git audit and automatic
