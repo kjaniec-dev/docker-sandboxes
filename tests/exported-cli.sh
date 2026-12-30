@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run in a clean guest with ONLY the scratch kit payload copied in.
+# Run in a clean guest with ONLY the actual V3 kit overlay mounted in.
 set -eu
 root="${1:-/opt/sbx-dev}"
 export PATH="$root/bin:/usr/bin:/bin"
@@ -10,6 +10,14 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp/gitconfig"
 unset GIT_EXEC_PATH GIT_TEMPLATE_DIR
 mkdir -p "$HOME" "$XDG_CONFIG_HOME"
 pins="$root/cli-pins.json"
+
+# Test the interpreter used by the native lifecycle hooks, not an apt Python.
+test "$("$root/serena/bin/python" --version)" = "Python 3.14.11"
+"$root/bin/serena" --help >/dev/null
+SBX_AGENT_KIND=claude "$root/serena/bin/python" "$root/configure-agent.py"
+test -f "$HOME/.claude.json"
+CODEX_HOME="$tmp/codex" "$root/serena/bin/python" "$root/codex-statusline.py"
+grep -q 'status_line' "$tmp/codex/config.toml"
 
 version() { jq -er --arg name "$1" '.tools[$name].version' "$pins"; }
 test "$(command -v git)" = "$root/bin/git"

@@ -92,7 +92,9 @@ RUN python3 /tmp/export-tools.py \
  && test "$(/opt/sbx-dev/bin/go127 version | cut -d ' ' -f 3)" = go1.27.5 \
  && test "$(/opt/sbx-dev/bin/python3.15 --version)" = "Python 3.15.3" \
  && chmod -R a+rX /opt/sbx-dev
-FROM scratch AS payload
+# The V3 kit frontend exports only the delta over the final FROM.
+# Keep this stage on scratch; FROM another stage would drop its inherited files.
+FROM scratch AS kit
 # uv 0.14 removed UV_NATIVE_TLS; keep it only for older vendor-provided uv.
 ENV PATH=/opt/sbx-dev/bin \
     PLAYWRIGHT_BROWSERS_PATH=/opt/sbx-dev/browsers \
@@ -104,10 +106,3 @@ COPY claude-statusline.py /opt/sbx-dev/claude-statusline.py
 COPY codex-statusline.py /opt/sbx-dev/codex-statusline.py
 COPY jq-guard.py /opt/sbx-dev/jq-guard.py
 COPY cli-pins.json /opt/sbx-dev/cli-pins.json
-
-# Exercise the delivered scratch payload, not the build stage's apt-installed Git.
-FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS cli-runtime-check
-COPY --from=payload /opt/sbx-dev /opt/sbx-dev
-
-# SBX still receives only the mixin payload and no Debian guest OS.
-FROM payload AS kit
