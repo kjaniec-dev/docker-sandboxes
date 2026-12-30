@@ -20,6 +20,17 @@ class CliInstallerTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
 
+    def test_sbx_mixin_final_stage_exports_from_scratch(self):
+        # The V3 kit frontend emits a diff relative to the final FROM, unlike
+        # a plain Dockerfile build. A final FROM payload silently exports none
+        # of the inherited files or configuration.
+        recipe = (MODULE.parent / "dev.dockerfile").read_text()
+        stages = recipe.splitlines()
+        final = max(i for i, line in enumerate(stages) if line.startswith("FROM "))
+        self.assertEqual(stages[final], "FROM scratch AS kit")
+        self.assertIn("COPY --from=tools /opt/sbx-dev /opt/sbx-dev", stages[final:])
+        self.assertIn("COPY configure-agent.py /opt/sbx-dev/configure-agent.py", stages[final:])
+
     def test_exact_pins_for_both_platforms(self):
         pins = json.loads((MODULE.parent / "cli-pins.json").read_text())
         self.assertEqual(pins["git"]["version"], "2.98.0")

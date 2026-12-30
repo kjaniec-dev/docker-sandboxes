@@ -56,13 +56,21 @@ jobs:
         run: |
           docker build --platform linux/${{ matrix.arch }} --target tools \
             -f mixins/dev/dev.dockerfile -t sbx-dev-check mixins/dev
-      - name: Verify the final scratch kit CLI payload without build-stage Git
+      - name: Verify actual V3 mixin export on a clean runtime
         run: |
-          docker build --platform linux/${{ matrix.arch }} --target cli-runtime-check \
-            -f mixins/dev/dev.dockerfile -t sbx-cli-runtime-check mixins/dev
+          # Build the descriptor using the same kit frontend that SBX uses.
+          # Building the Dockerfile alone would miss V3 overlay-delta semantics.
+          overlay="$(mktemp -d)"
+          trap 'rm -rf "$overlay"' EXIT
+          docker buildx build --platform linux/${{ matrix.arch }} \
+            -f mixins/dev/dev.yaml --output "type=local,dest=$overlay" mixins/dev
+          test -d "$overlay/opt/sbx-dev"
+          test -f "$overlay/opt/sbx-dev/configure-agent.py"
+          test -f "$overlay/opt/sbx-dev/codex-statusline.py"
           docker run --rm --network none --entrypoint sh \
+            -v "$overlay/opt/sbx-dev:/opt/sbx-dev:ro" \
             -v "$GITHUB_WORKSPACE/tests/exported-cli.sh:/tmp/exported-cli.sh:ro" \
-            sbx-cli-runtime-check -eu -c '
+            debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 -eu -c '
               test ! -x /usr/bin/git
               test ! -x /usr/local/bin/git
               sh /tmp/exported-cli.sh
