@@ -111,7 +111,7 @@ elif args[:1] != ["run"]:
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_LANE", "SBX_CLONE", "SBX_PROJECT_PROFILE", "SBX_TEST_FAILED_PROJECT_MCP", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_JAVA", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
+        for key in ("SBX_PROFILE", "XDG_CONFIG_HOME", "SBX_LANE", "SBX_CLONE", "SBX_PROJECT_PROFILE", "SBX_TEST_FAILED_PROJECT_MCP", "SBX_KIT_BUILDER", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_JAVA", "SBX_GODOT", "SBX_GAMEDEV", "SBX_PERSISTENT_CACHE", "SBX_NO_PROGRESS", "SBX_ACCEPT_ANTIGRAVITY_NETWORK", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT", "JUNIE_API_KEY", "ANTHROPIC_VERTEX_PROJECT_ID", "CLOUD_ML_REGION"):
             self.environ.pop(key, None)
         self.environ.update(HOME=str(self.home), PATH=str(self.tools) + os.pathsep + os.environ["PATH"],
                             SBX_TEST_LOG=str(self.log), SBX_GIT_AUDIT="strict",
@@ -594,6 +594,47 @@ elif args[:1] != ["run"]:
         self.assertEqual(provision.count(feature), 1)
         self.reset_log()
         self.assert_no_launch(self.launch(env={"SBX_JAVA": "yes"}))
+
+    def test_project_game_kits_compose_and_respect_opt_out(self):
+        for env, expected in [
+            ({}, []),
+            ({"SBX_GAMEDEV": "1"}, ["gamedev"]),
+            ({"SBX_GODOT": "1"}, ["dotnet", "godot"]),
+            ({"SBX_GAMEDEV": "1", "SBX_GODOT": "1", "SBX_DOTNET": "1"}, ["dotnet", "gamedev", "godot"]),
+        ]:
+            with self.subTest(env=env):
+                self.reset_log()
+                result = self.launch(env=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = self.operation(["env", "run"])["argv"]
+                self.assertEqual([Path(a).name.split(".")[0] for a in args if Path(a).parent == ROOT / "env/features"], expected)
+                self.assertTrue(self.provision_name().endswith("-kit" + "".join("-" + k for k in expected)))
+        self.reset_log()
+        self.write_project_profiles({str(self.repo): {"godot": True, "gamedev": True}})
+        result = self.launch(env={"SBX_GAMEDEV": "0", "SBX_LANE": "art"})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(self.provision_name().endswith("-dotnet-godot-lane-art"))
+        self.reset_log()
+        self.assert_no_launch(self.launch(env={"SBX_DOTNET": "0"}))
+
+    def test_project_game_kits_invalid_and_long_names(self):
+        for key in ("SBX_GAMEDEV", "SBX_GODOT"):
+            self.reset_log()
+            self.assert_no_launch(self.launch(env={key: "yes"}))
+        self.commit_all()
+        self.write_project_profiles({str(self.repo): {
+            "clone": True, "cpus": 4, "java": True, "gamedev": True, "godot": True,
+            "persistentCache": True, "autoPorts": True,
+        }})
+        names = set()
+        for lane in ("", "abcdefghijklmnop"):
+            self.reset_log()
+            result = self.launch("antigravity", env={"SBX_LANE": lane})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            name = self.provision_name()
+            self.assertLessEqual(len(name), 63)
+            names.add(name)
+        self.assertEqual(len(names), 2)
 
     def test_dotnet_opt_in_uses_separate_sandbox(self):
         feature = str(ROOT / "env/features/dotnet.sbxenv.yaml")

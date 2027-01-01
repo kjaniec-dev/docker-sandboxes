@@ -228,6 +228,18 @@ enables public NuGet HTTPS for that sandbox. Persistent cache also stores NuGet
 packages. The shared toolchain uses pnpm 12.31.0 and native strict version policy.
 Projects must adapt their packageManager and lockfile; no legacy compatibility layer. See the [0.56 guide](docs/upgrade-sbx-0.56.md).
 
+## Optional game development (personal profile)
+
+```bash
+SBX_GAMEDEV=1 SBX_LANE=art codex-sbx       # Blender + asset-check, images and audio
+SBX_GODOT=1 claude-sbx                     # Godot 4.8 headless + .NET SDK
+SBX_GAMEDEV=1 SBX_GODOT=1 codex-sbx         # both
+```
+
+Off by default. Godot includes the existing .NET kit and its NuGet policy;
+an explicit .NET opt-out is an error. No host Blender MCP, GPU, editor
+or disk resize required. See [PowerShell examples, versions, smoke tests and limits](docs/game-kits.md).
+
 ## Native lifecycle and authentication
 
 SBX owns credentials, sandbox creation, stop/start, removal and kit composition. Configure

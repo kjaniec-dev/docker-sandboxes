@@ -1,0 +1,6 @@
+schemaVersion: "1"
+kits:
+  - ../../mixins/godot
+env:
+  GODOT: /opt/sbx-godot/bin/godot
+  GODOT_BIN: /opt/sbx-godot/bin/godot

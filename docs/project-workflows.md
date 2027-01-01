@@ -23,13 +23,13 @@ leave enough resources for the host editor and other agents. Then
 | JSON property | Purpose |
 | --- | --- |
 | `cpus`, `memory` | Native sandbox creation limits; integer 1–256 and size like `8g` (minimum 512 MiB). Omit to use the normal environment defaults. |
-| `dotnet`, `java`, `persistentCache`, `autoPorts` | Boolean values selecting the existing optional kits and identities. Defaults unchanged. |
+| `dotnet`, `java`, [`gamedev`, `godot`](game-kits.md), `persistentCache`, `autoPorts` | Boolean values selecting the existing optional kits and identities. Defaults unchanged. |
 | `clone` | Boolean; opt-in SBX private clone, default false. |
 | `laneAliases` | Optional owner-defined mappings for personal agent lanes to historical name suffixes and expected feature flags (see below). |
 | `mcp` | List of existing, deliberately authorized host MCP registration names. The launcher loads them after Context7, never adds registrations or supplies credentials. |
 | `readOnlyWorkspaces` | List of existing absolute directory paths, mounted through native SBX with `readOnly: true`. |
 
-Explicit `SBX_DOTNET`, `SBX_JAVA`, `SBX_PERSISTENT_CACHE`, `SBX_AUTO_PORTS`
+Explicit `SBX_GAMEDEV`, `SBX_GODOT`, `SBX_DOTNET`, `SBX_JAVA`, `SBX_PERSISTENT_CACHE`, `SBX_AUTO_PORTS`
 and `SBX_CLONE` values (`0` or `1`) override the corresponding project
 setting. `SBX_PROJECT_PROFILE=off` skips the file for a launch, so you can
 return to the usual configuration without editing it. Explicit environment

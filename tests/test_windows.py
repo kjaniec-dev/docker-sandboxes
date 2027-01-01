@@ -177,6 +177,8 @@ def load_tests(loader, tests, pattern):
         "test_project_config_refuses_config_in_mounted_worktree",
         "test_failed_project_mcp_does_not_attach_agent",
         "test_java_opt_in_uses_separate_sandbox",
+        "test_project_game_kits_compose_and_respect_opt_out",
+        "test_project_game_kits_invalid_and_long_names",
         "test_dotnet_opt_in_uses_separate_sandbox",
         "test_name_is_valid_deterministic_and_same_on_attach",
         "test_unignored_worktrees_fail_without_creating_directory",

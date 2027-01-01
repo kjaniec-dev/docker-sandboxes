@@ -23,6 +23,8 @@ FEATURES = (
     ("SBX_PERSISTENT_CACHE", "persistent-cache", "-cache"),
     ("SBX_DOTNET", "dotnet", "-dotnet"),
     ("SBX_JAVA", "java", "-java"),
+    ("SBX_GAMEDEV", "gamedev", "-gamedev"),
+    ("SBX_GODOT", "godot", "-godot"),
 )
 
 
@@ -199,9 +201,17 @@ def launch(session, agent, profile, config, workdir, argv, git, project, lane=""
     if not agent_env.is_file():
         raise LaunchError(f"missing environment: {agent_env}")
     files = [str(agent_env), str(ROOT / "env/common.sbxenv.yaml")]
+    selected = {key: flag(key, project.flags.get(key, False)) for key, _, _ in FEATURES}
+    game_kit = selected["SBX_GAMEDEV"] or selected["SBX_GODOT"]
+    if game_kit and profile != "personal":
+        raise LaunchError("SBX_GAMEDEV and SBX_GODOT require the personal profile")
+    if selected["SBX_GODOT"] and not selected["SBX_DOTNET"]:
+        if "SBX_DOTNET" in os.environ or "SBX_DOTNET" in project.flags:
+            raise LaunchError("SBX_GODOT requires .NET; remove the explicit dotnet opt-out")
+        selected["SBX_DOTNET"] = True
     enabled_features = set()
     for key, feature, suffix in FEATURES:
-        if flag(key, project.flags.get(key, False)):
+        if selected[key]:
             enabled_features.add(FEATURE_KEYS[key])
             files.append(str(ROOT / f"env/features/{feature}.sbxenv.yaml"))
             name += suffix
@@ -241,7 +251,10 @@ def launch(session, agent, profile, config, workdir, argv, git, project, lane=""
                 config_digest = hashlib.sha256(features.encode("ascii")).hexdigest()[:12]
                 name = f"{prefix}-{slug}-{digest}-cfg-{config_digest}{lane_suffix}"
     args = ["--env-arg", f"workspace={repo}"]
-    if WINDOWS or project.clone or tag or lane:
+    if game_kit and not lane and len(name) - len(slug) + 1 > 63:
+        config_digest = hashlib.sha256(name[len(prefix) + len(slug) + 1:].encode("ascii")).hexdigest()[:12]
+        name = f"{prefix}-{slug}-{digest}-cfg-{config_digest}"
+    if WINDOWS or project.clone or tag or lane or game_kit:
         # Native SBX limits names to 63 ASCII characters. Keep legacy Unix
         # identities untouched unless this is a new project/clone identity.
         suffix = name[len(prefix) + len(slug) + 1:]

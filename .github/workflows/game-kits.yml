@@ -1,0 +1,54 @@
+name: Game kits
+on:
+  pull_request:
+    paths:
+      - 'mixins/gamedev/**'
+      - 'mixins/godot/**'
+      - 'mixins/dotnet/**'
+      - '.github/workflows/game-kits.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-kits-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Export V3 payloads on the native architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          for kit in gamedev godot dotnet; do
+            docker buildx build -f "mixins/$kit/$kit.yaml" \
+              --output "type=local,dest=$RUNNER_TEMP/$kit" "mixins/$kit"
+            test -d "$RUNNER_TEMP/$kit/opt/sbx-$kit/bin"
+          done
+      - name: Check isolated game tools and a C# scene offline as non-root
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Provide the same pinned Node used by dev, not project node_modules.
+          docker run --rm --network none --user 1000:1000 --entrypoint sh \
+            -v "$RUNNER_TEMP/gamedev/opt/sbx-gamedev:/opt/sbx-gamedev:ro" \
+            -v "$RUNNER_TEMP/godot/opt/sbx-godot:/opt/sbx-godot:ro" \
+            -v "$RUNNER_TEMP/dotnet/opt/sbx-dotnet:/opt/sbx-dotnet:ro" \
+            node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e -eu -c '
+              ln -s /usr/local/bin/node /tmp/node26
+              export PATH=/opt/sbx-gamedev/bin:/opt/sbx-godot/bin:/opt/sbx-dotnet/bin:/tmp:$PATH
+              export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+              sh /opt/sbx-gamedev/smoke.sh
+              sh /opt/sbx-godot/smoke.sh
+            '

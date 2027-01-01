@@ -14,6 +14,8 @@ from git_workspace import safe_windows_root
 FEATURE_KEYS = {
     "SBX_DOTNET": "dotnet",
     "SBX_JAVA": "java",
+    "SBX_GAMEDEV": "gamedev",
+    "SBX_GODOT": "godot",
     "SBX_PERSISTENT_CACHE": "persistentCache",
     "SBX_AUTO_PORTS": "autoPorts",
 }

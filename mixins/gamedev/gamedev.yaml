@@ -1,0 +1,7 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+displayName: Game asset tools
+kind: mixin
+version: "1.0.0"
+description: Headless Blender, ImageMagick, FFmpeg and offline asset checks.
+dockerfile: ./gamedev.dockerfile
