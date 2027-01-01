@@ -421,13 +421,16 @@ def check_cli_versions():
 
 
 def main():
-    agent, workspace, java_enabled, dotnet_enabled, cache_enabled, stage, sandbox = sys.argv[1:]
+    agent, workspace, gamedev, godot, java_enabled, dotnet_enabled, cache_enabled, stage, sandbox = sys.argv[1:]
     check_native_identity(workspace, sandbox)
     check_java(java_enabled == "1", stage)
     if cache_enabled == "1":
         check_persistent_cache(stage, sandbox)
     if dotnet_enabled == "1":
         check_dotnet(stage)
+    for kit, enabled in (("gamedev", gamedev), ("godot", godot)):
+        if enabled == "1":
+            subprocess.run(["sh", f"/opt/sbx-{kit}/smoke.sh"], check=True, timeout=180)
     os.chdir(workspace)
     check_lifecycle(stage, Path.home() / ".sbx-smoke-lifecycle", sandbox)
     check_workspace_ignore(workspace)

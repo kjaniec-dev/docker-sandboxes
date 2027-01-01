@@ -1,0 +1,10 @@
+#!/bin/sh
+# One local export at a time. No writes to the model or the project.
+set -eu
+root=$(CDPATH='' cd "$(dirname "$0")/.." && pwd)
+case "${1-}" in
+    *.[gG][lL][bB]) node26 "$root/validate.cjs" "$1" ;;
+    *.[fF][bB][xX]) ;;
+    *) echo 'Usage: asset-check FILE.glb|FILE.fbx [--max-triangles N] [--max-size METRES]' >&2; exit 2 ;;
+esac
+exec blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P "$root/inspect-model.py" -- "$@"

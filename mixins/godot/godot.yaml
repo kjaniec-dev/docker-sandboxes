@@ -1,0 +1,7 @@
+# syntax=docker/sandbox-kit:3
+schemaVersion: "3"
+displayName: Godot 4.8 .NET
+kind: mixin
+version: "1.0.0"
+description: Headless Godot editor and bundled packages. Compose with the .NET kit.
+dockerfile: ./godot.dockerfile

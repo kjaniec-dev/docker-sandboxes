@@ -123,7 +123,7 @@ path.write_text(json.dumps(state))
 ''')
         stub.chmod(0o755)
         self.environ = dict(os.environ)
-        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_JAVA", "SBX_PERSISTENT_CACHE", "SBX_SMOKE_DAEMON_LOGS", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT"):
+        for key in ("XDG_CONFIG_HOME", "SBX_SMOKE_KEEP_ON_FAILURE", "SBX_SMOKE_MODEL", "SBX_TEST_SCENARIO", "SBX_TEST_INVENTORY", "SBX_TEST_VERSION", "SBX_AUTO_PORTS", "SBX_DOTNET", "SBX_GODOT", "SBX_GAMEDEV", "SBX_JAVA", "SBX_PERSISTENT_CACHE", "SBX_SMOKE_DAEMON_LOGS", "SBX_TEST_BROWSER", "SBX_TEST_SSH", "SBX_TEST_PLAINTEXT"):
             self.environ.pop(key, None)
         self.environ.update(
             HOME=str(self.base / "home"),
@@ -211,6 +211,17 @@ path.write_text(json.dumps(state))
         result = self.run_smoke(SBX_JAVA="yes")
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any(call[:2] == ["env", "run"] for call in self.calls()))
+
+    def test_game_kits_check_each_stage(self):
+        result = self.run_smoke(SBX_GODOT="1", SBX_GAMEDEV="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for call in self.calls():
+            if call[:2] in (["env", "run"], ["env", "rm"]):
+                for kit in ("dotnet", "gamedev", "godot"):
+                    self.assertEqual(call.count(str(ROOT / f"env/features/{kit}.sbxenv.yaml")), 1)
+            if call[:2] == ["exec", "-i"]:
+                self.assertEqual(call[-7:-5], ["1", "1"])
+                self.assertEqual(call[-4], "1")
 
     def test_dotnet_opt_in_composes_and_checks_each_stage(self):
         result = self.run_smoke(SBX_DOTNET="1", SBX_PERSISTENT_CACHE="1")
