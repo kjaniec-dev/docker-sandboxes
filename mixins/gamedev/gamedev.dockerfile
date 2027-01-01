@@ -10,7 +10,9 @@ WORKDIR /opt/sbx-gamedev
 FROM base AS blender-amd64
 RUN apt-get update && apt-get install -y --no-install-recommends xz-utils libgl1 libx11-6 \
     libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libxext6 \
- && curl -fsSL --retry 3 https://download.blender.org/release/Blender5.3/blender-5.3.1-linux-x64.tar.xz -o /tmp/blender.tar.xz \
+ && archive=release/Blender5.3/blender-5.3.1-linux-x64.tar.xz \
+ && (curl -fsSL --retry 3 "https://download.blender.org/$archive" -o /tmp/blender.tar.xz \
+     || curl -fsSL --retry 3 "https://mirror.dotsrc.org/blender/$archive" -o /tmp/blender.tar.xz) \
  && echo '32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe  /tmp/blender.tar.xz' | sha256sum -c - \
  && mkdir blender && tar -xJf /tmp/blender.tar.xz --strip-components=1 -C blender \
  && sh /tmp/collect.sh blender/deps blender/blender \
