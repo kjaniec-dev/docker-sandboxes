@@ -20,6 +20,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends xz-utils libgl1
 
 # Native ARM64 only: signed snapshot in a disposable build stage. Never install
 # Sid packages or replace the agent's loader, Python or system libraries in-place.
+# Preserve Debian's lib/python3/dist-packages layout: Python only includes
+# lib/python3.14/site-packages automatically for a virtual environment.
 FROM base AS blender-arm64
 RUN set -eu; \
     snapshot=https://snapshot.debian.org/archive/debian/20261229T000000Z; \
@@ -31,11 +33,11 @@ RUN set -eu; \
     echo "9bf66f1d11b0779aac7248602fe34600e92364cd2026e978bd09421babf15781  $(echo blender-data_*all.deb)" | sha256sum -c -; \
     DEBIAN_FRONTEND=noninteractive apt_arm install -y --no-install-recommends ./blender_*arm64.deb ./blender-data_*all.deb; \
     cd /opt/sbx-gamedev; \
-    mkdir -p blender/python/lib; cp /usr/bin/blender blender/; \
+    mkdir -p blender/python/lib/python3; cp /usr/bin/blender blender/; \
     cp -a /usr/share/blender blender/resources; \
     cp -a /usr/lib/aarch64-linux-gnu/blender/. blender/resources/; \
     cp -a /usr/lib/python3.14 blender/python/lib/; \
-    cp -a /usr/lib/python3/dist-packages blender/python/lib/python3.14/site-packages; \
+    cp -a /usr/lib/python3/dist-packages blender/python/lib/python3/; \
     sh /tmp/collect.sh blender/deps /usr/bin/blender /usr/lib/python3.14/lib-dynload/*.so \
         /usr/lib/python3/dist-packages/numpy/_core/*.so; \
     cp -L /lib/ld-linux-aarch64.so.1 blender/loader
